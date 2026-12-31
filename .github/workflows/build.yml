@@ -27,7 +27,7 @@ jobs:
         run: ./gradlew build --stacktrace
 
       - name: Upload mod jars
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: parallel-worlds-${{ github.sha }}
           path: build/libs/*.jar

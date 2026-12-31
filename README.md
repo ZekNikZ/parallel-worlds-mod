@@ -1,6 +1,6 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# Parallel Worlds 0.1.2
+# Parallel Worlds 0.1.3
 
 A Fabric client mod for Minecraft Java Edition 26.4.1. Play in separate saves and exchange live positions over a direct TCP connection. Use `/pw players` to see where your friends are.
 
@@ -23,7 +23,7 @@ Run `gradle clean build` from this folder with Java 25 and Gradle 9.9 or newer. 
 
 1. Use the [Fabric Installer](https://fabricmc.net/use/installer/) to create a client profile for Minecraft **26.4.1** and Fabric Loader **0.20.1**.
 2. In the Minecraft Launcher, open the Fabric profile's game directory. The default is `%APPDATA%\.minecraft`. Create a `mods` folder in that directory if needed.
-3. Copy `build/libs/parallel-worlds-0.1.2.jar` and [Fabric API 0.170.1+26.4.1](https://modrinth.com/mod/fabric-api/version/0.170.1%2B26.4.1) into `mods`. Remove any older Parallel Worlds JAR from that folder.
+3. Copy `build/libs/parallel-worlds-0.1.3.jar` and [Fabric API 0.170.1+26.4.1](https://modrinth.com/mod/fabric-api/version/0.170.1%2B26.4.1) into `mods`. Remove any older Parallel Worlds JAR from that folder.
 4. Start the Fabric profile. On each computer, open a separate single-player world with the same seed and world-generation settings if you want matching terrain.
 
 ## Connect two players
@@ -35,7 +35,7 @@ Both players must use the same Parallel Worlds build, Minecraft version, Fabric 
 1. Start Minecraft and enter your own single-player world.
 2. Run `/pw host` (or `/pw host 25576`).
 3. The mod prints one or more local IPv4 invite codes, each in `HOST:PORT/TOKEN` format.
-4. Give your friend the invite code that matches your network setup. Keep the token private.
+4. Open chat and click the invite for the address your friend can reach to copy it. If you are both on Tailscale, choose the host’s Tailscale IPv4 address. Send the copied code privately.
 
 ### Join
 
@@ -71,6 +71,10 @@ This milestone uses direct TCP. It does not include a rendezvous service, NAT tr
 - No remote packets are applied to local world blocks, entities, chunks, or save files. Only display-only player position snapshots are exchanged in this milestone.
 - `/pw players` is the current way to verify position synchronization. In-world remote player rendering comes next.
 - Remote snapshot data is held in memory for this milestone; persistent remote-world caches are not implemented yet.
+
+## Changes in 0.1.3
+
+- Click an invite printed by `/pw host` to copy the full code.
 
 ## Changes in 0.1.2
 

@@ -9,8 +9,11 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 
 import java.io.IOException;
 import java.util.Comparator;
@@ -43,8 +46,16 @@ public final class ParallelWorldsClient implements ClientModInitializer {
         if (mc.player == null) return error("Enter a world before hosting.");
         try {
             String invite = ConnectionManager.get().host(port, mc.player.getUUID(), mc.player.getName().getString());
-            feedback("Hosting on TCP port " + port + ". Share an invite code using one of these addresses:");
-            for (String address : ConnectionManager.localAddresses()) feedback("  " + address + ":" + port + "/" + invite.substring(invite.indexOf('/') + 1));
+            feedback("Hosting on TCP port " + port + ". Open chat and click an invite to copy it:");
+            String portAndToken = invite.substring(invite.indexOf(':'));
+            for (String address : ConnectionManager.localAddresses()) {
+                String code = address + portAndToken;
+                feedback(Component.literal("  ").append(Component.literal(code).withStyle(style -> style
+                        .withColor(ChatFormatting.AQUA)
+                        .withUnderlined(true)
+                        .withClickEvent(new ClickEvent.CopyToClipboard(code))
+                        .withHoverEvent(new HoverEvent.ShowText(Component.literal("Click to copy invite"))))));
+            }
             feedback("For internet friends, use your public IP and forward TCP port " + port + " to this computer.");
             feedback("Do not share your invite code publicly. Use /pw status for connection status.");
             return 1;
@@ -100,6 +111,11 @@ public final class ParallelWorldsClient implements ClientModInitializer {
         return 0;
     }
     static void feedback(String message) {
-        Minecraft.getInstance().gui.chatListener().handleSystemMessage(Component.literal("[Parallel Worlds] " + message), false);
+        feedback(Component.literal(message));
+    }
+
+    private static void feedback(Component message) {
+        Minecraft.getInstance().gui.chatListener().handleSystemMessage(
+                Component.literal("[Parallel Worlds] ").append(message), false);
     }
 }

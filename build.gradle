@@ -1,0 +1,66 @@
+plugins {
+    id "net.fabricmc.fabric-loom" version "${loom_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+loom {
+    splitEnvironmentSourceSets()
+
+    mods {
+        "parallelworlds" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+    options.encoding = "UTF-8"
+}
+
+tasks.named("jar") {
+    from("LICENSE") {
+        rename { "LICENSE_${project.archives_base_name}" }
+    }
+}
+
+def smokeTestSource = layout.projectDirectory.file("dev-tests/SessionSmokeTest.java")
+def sessionSmokeTest = tasks.register("sessionSmokeTest", JavaExec) {
+    group = "verification"
+    description = "Exercises the TCP session over loopback."
+    inputs.file(smokeTestSource)
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    classpath = sourceSets.main.output
+    mainClass = smokeTestSource.asFile.absolutePath
+}
+
+tasks.named("check") {
+    dependsOn(sessionSmokeTest)
+}

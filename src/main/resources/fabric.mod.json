@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "parallelworlds",
+  "version": "${version}",
+  "name": "Parallel Worlds",
+  "description": "Connect independent Minecraft worlds directly and share display-only player position snapshots.",
+  "authors": [
+    "Parallel Worlds Team"
+  ],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "main": [
+      "com.parallelworlds.ParallelWorlds"
+    ],
+    "client": [
+      "com.parallelworlds.client.ParallelWorldsClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "26.4.1",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

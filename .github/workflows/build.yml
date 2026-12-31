@@ -26,9 +26,18 @@ jobs:
       - name: Build
         run: ./gradlew build --stacktrace
 
-      - name: Upload mod jars
+      - name: Upload mod jar
         uses: actions/upload-artifact@v6
         with:
-          name: parallel-worlds-${{ github.sha }}
-          path: build/libs/*.jar
+          path: |
+            build/libs/*.jar
+            !build/libs/*-sources.jar
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload sources jar
+        uses: actions/upload-artifact@v6
+        with:
+          path: build/libs/*-sources.jar
+          archive: false
           if-no-files-found: error

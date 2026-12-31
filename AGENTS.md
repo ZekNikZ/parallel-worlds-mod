@@ -3,6 +3,37 @@
 Fabric client mod for Minecraft 26.4.1 (Java 25). Players keep separate single-player worlds
 and see each other's activity. Start with [docs/README.md](docs/README.md).
 
+## How to talk to the user
+
+The user is not a developer. Write every final reply so that someone who plays Minecraft but
+does not code can follow it. This applies to every task, including questions and small edits.
+
+- Lead with the result. Use short sentences and everyday words. Be direct.
+- Explain what changes for the player, not which classes or files changed. Leave out code,
+  logs and file names unless the user asks or needs them to do something.
+- If a technical term is unavoidable, explain it in a few words.
+- If the user must decide something, ask one plain question and recommend an answer.
+- Be honest. Say plainly what is unfinished, what you did not test, and what only the user can
+  check in the game. A passing build does not mean a feature was tested in Minecraft.
+
+After any turn where you did work, end with these sections, in this order. Leave out any
+section that would be empty; do not write "nothing went wrong" or "nothing to test".
+
+1. **What I did**: what was accomplished this turn, and whether it is finished.
+2. **What went wrong**: problems you hit and how you fixed them, in a sentence or two each. Give
+   technical detail only if asked. Include anything still broken.
+3. **New mod build**: only if you built a new jar this turn. Give the version and a clickable
+   link using the full path to `build/libs/parallel-worlds-<version>.jar`, never the `-sources`
+   jar. Check that the file exists and includes your latest changes. If the mod changed but you
+   have no working build, say that and why.
+4. **How to test it**: numbered steps starting from what the user has now. Include installing
+   the new jar and removing the old one, the exact commands to type, what they should see, and
+   what to send back if it fails. Say if it needs a second player or computer.
+5. **Suggested next steps**: one to three options, with your recommendation first.
+
+Keep each section short. If the user only asked a question, just answer it plainly
+without the sections.
+
 ## Keep the documentation current
 
 Documentation is part of every change. Update it in the same change as the code, not later.

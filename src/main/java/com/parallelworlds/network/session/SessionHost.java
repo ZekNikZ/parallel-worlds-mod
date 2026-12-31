@@ -7,7 +7,7 @@ import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.*;
-import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /** Direct TCP host for independent worlds. */
@@ -19,6 +19,7 @@ public final class SessionHost implements AutoCloseable {
     private final UUID hostId;
     private final String hostName;
     private final Consumer<RemotePlayerSnapshot> onSnapshot;
+    private final Consumer<SessionWire.BlockEdit> onBlockEdit;
     private final Consumer<UUID> onPeerLeft;
 
     // The host monitor orders joins, snapshots, and departures. Socket I/O
@@ -26,10 +27,22 @@ public final class SessionHost implements AutoCloseable {
     private final Set<Socket> sockets = new HashSet<>();
     private final Map<UUID, Peer> peers = new HashMap<>();
     private final Map<UUID, RemotePlayerSnapshot> latest = new HashMap<>();
+    private final Map<UUID, SessionWire.WorldProfile> worldProfiles = new HashMap<>();
+    private final BlockEditHistory history = new BlockEditHistory();
+    private final EntityOverlayStore entityOverlays = new EntityOverlayStore();
+    private long receivedSkipped;
+    private long departedSkipped;
     private volatile boolean running = true;
 
     public SessionHost(int port, String token, UUID hostId, String hostName,
                        Consumer<RemotePlayerSnapshot> onSnapshot, Consumer<UUID> onPeerLeft) throws IOException {
+        this(port, token, hostId, hostName, onSnapshot, onPeerLeft, edit -> {});
+    }
+
+    public SessionHost(int port, String token, UUID hostId, String hostName,
+                       Consumer<RemotePlayerSnapshot> onSnapshot, Consumer<UUID> onPeerLeft,
+                       Consumer<SessionWire.BlockEdit> onBlockEdit) throws IOException {
+        this.onBlockEdit = onBlockEdit;
         this.token = token.getBytes(StandardCharsets.UTF_8);
         this.hostId = hostId;
         this.hostName = hostName;
@@ -53,6 +66,26 @@ public final class SessionHost implements AutoCloseable {
         if (!running) return;
         latest.put(hostId, snapshot);
         broadcast(new SessionWire.PlayerState(snapshot), null);
+    }
+
+    public synchronized long skippedBlockEdits() {
+        return departedSkipped + peers.values().stream().mapToLong(peer -> peer.outgoing.droppedBlocks()).sum();
+    }
+
+    public synchronized int latency(UUID id) {
+        var peer = peers.get(id);
+        return peer == null || System.nanoTime() - peer.lastReply > 8_000_000_000L ? -1 : peer.latency;
+    }
+
+    private synchronized void acceptPong(Peer peer, SessionWire.Pong pong) {
+        if (!running || pong.nonce() != peer.pendingPing || peer.pendingPing == 0) return;
+        long now = System.nanoTime();
+        long elapsed = now - peer.pendingPing;
+        if (elapsed < 0 || elapsed > 8_000_000_000L) return;
+        peer.pendingPing = 0;
+        peer.lastReply = now;
+        peer.latency = (int) TimeUnit.NANOSECONDS.toMillis(elapsed);
+        broadcast(new SessionWire.Latency(peer.id, peer.latency), null);
     }
 
     private void acceptLoop() {
@@ -99,13 +132,37 @@ public final class SessionHost implements AutoCloseable {
 
             socket.setSoTimeout(0);
             peer.startWriter(out);
+            Peer connectionPeer = peer;
             while (running && !socket.isClosed()) {
-                if (!(SessionWire.read(in) instanceof SessionWire.PlayerState state)) {
-                    throw new IOException("Unexpected client message");
+                switch (SessionWire.read(in)) {
+                    case SessionWire.PlayerState state -> {
+                        var incoming = state.snapshot();
+                        if (!incoming.playerId().equals(peer.id)) throw new IOException("Player identity mismatch");
+                        snapshotFromPeer(peer, incoming);
+                    }
+                    case SessionWire.BlockEdit edit -> {
+                        if (!edit.playerId().equals(peer.id)) throw new IOException("Player identity mismatch");
+                        blockFromPeer(peer, edit);
+                    }
+                    case SessionWire.BlockBatch batch -> {
+                        if (batch.edits().stream().anyMatch(edit -> !edit.playerId().equals(connectionPeer.id))) {
+                            throw new IOException("Player identity mismatch in block batch");
+                        }
+                        for (var edit : batch.edits()) blockFromPeer(peer, edit);
+                    }
+                    case SessionWire.WorldProfile profile -> {
+                        if (!profile.playerId().equals(peer.id)) throw new IOException("Player identity mismatch");
+                        publishProfile(new SessionWire.WorldProfile(peer.id, peer.name,
+                                profile.seed(), profile.generation(), profile.mods()), peer);
+                    }
+                    case SessionWire.EntityBatch batch -> {
+                        if (!batch.playerId().equals(peer.id)) throw new IOException("Entity overlay identity mismatch");
+                        shareEntities(batch, peer);
+                    }
+                    case SessionWire.SkippedBlocks skipped -> reportSkipped(skipped, peer);
+                    case SessionWire.Pong pong -> acceptPong(peer, pong);
+                    default -> throw new IOException("Unexpected client message");
                 }
-                RemotePlayerSnapshot incoming = state.snapshot();
-                if (!incoming.playerId().equals(peer.id)) throw new IOException("Player identity mismatch");
-                snapshotFromPeer(peer, incoming);
             }
         } catch (EOFException ignored) {
         } catch (IOException error) {
@@ -119,16 +176,51 @@ public final class SessionHost implements AutoCloseable {
         }
     }
 
+    public void publishEntityOverlay(SessionWire.EntityBatch batch) {
+        shareEntities(batch, null);
+    }
+
+    private synchronized void shareEntities(SessionWire.EntityBatch batch, Peer source) {
+        if (!running) return;
+        if (source != null) entityOverlays.update(batch);
+        broadcast(batch, source);
+    }
+
+    public Collection<SessionWire.EntityBatch> entityOverlays() {
+        return entityOverlays.visible();
+    }
+
+    public void reportSkippedBlocks(int count) {
+        reportSkipped(new SessionWire.SkippedBlocks(count), null);
+    }
+
+    private synchronized void reportSkipped(SessionWire.SkippedBlocks skipped, Peer source) {
+        if (!running) return;
+        if (source != null) {
+            long now = System.nanoTime();
+            if (source.lastSkipNotice != 0 && now - source.lastSkipNotice < 1_000_000_000L) return;
+            source.lastSkipNotice = now;
+            receivedSkipped += skipped.count();
+        }
+        broadcast(skipped, source);
+    }
+
+    public synchronized long receivedSkippedBlocks() { return receivedSkipped; }
+
     private synchronized String register(Peer peer) {
         if (!running) return "Host closed the session";
         if (peers.size() >= MAX_REMOTE_PLAYERS) return "Host is full";
         if (peer.id.equals(hostId) || peers.containsKey(peer.id)) return "That player is already connected";
 
-        // Queue the welcome and initial positions before the peer can receive broadcasts.
-        peer.enqueue(new SessionWire.Welcome(hostId, hostName));
+        var initial = new ArrayList<SessionWire.Message>();
+        initial.add(new SessionWire.Welcome(hostId, hostName));
         for (RemotePlayerSnapshot snapshot : latest.values()) {
-            peer.enqueue(new SessionWire.PlayerState(snapshot));
+            initial.add(new SessionWire.PlayerState(snapshot));
         }
+        initial.addAll(worldProfiles.values());
+        SessionOutbox.addBatches(initial, history.snapshot());
+        // The writer sends this snapshot before draining live messages queued after registration.
+        peer.initialMessages = initial;
         peers.put(peer.id, peer);
         return null;
     }
@@ -142,10 +234,40 @@ public final class SessionHost implements AutoCloseable {
         broadcast(new SessionWire.PlayerState(snapshot), peer);
     }
 
+    public synchronized void publishBlockEdit(SessionWire.BlockEdit edit) {
+        if (!running) return;
+        history.update(edit);
+        broadcast(edit, null);
+    }
+
+    private synchronized void blockFromPeer(Peer peer, SessionWire.BlockEdit edit) {
+        if (!running) return;
+        history.update(edit);
+        onBlockEdit.accept(edit);
+        broadcast(edit, peer);
+    }
+
+    public void publishLocalProfile(SessionWire.WorldProfile profile) {
+        publishProfile(profile, null);
+    }
+
+    private synchronized void publishProfile(SessionWire.WorldProfile profile, Peer source) {
+        if (!running || profile.equals(worldProfiles.put(profile.playerId(), profile))) return;
+        broadcast(profile, source);
+    }
+
+    public synchronized List<SessionWire.WorldProfile> worldProfiles() {
+        return worldProfiles.values().stream().filter(profile -> !profile.playerId().equals(hostId)).toList();
+    }
+
     private synchronized void remove(Socket socket, Peer peer) {
         sockets.remove(socket);
         if (peer != null && peers.remove(peer.id, peer)) {
             latest.remove(peer.id);
+            entityOverlays.remove(peer.id);
+            departedSkipped += peer.outgoing.droppedBlocks();
+            history.removePlayer(peer.id);
+            worldProfiles.remove(peer.id);
             onPeerLeft.accept(peer.id);
             broadcast(new SessionWire.PeerLeft(peer.id, peer.name), peer);
         }
@@ -165,6 +287,9 @@ public final class SessionHost implements AutoCloseable {
         sockets.clear();
         peers.clear();
         latest.clear();
+        history.clear();
+        entityOverlays.clear();
+        worldProfiles.clear();
     }
 
     private static void closeSocket(Socket socket) {
@@ -175,8 +300,13 @@ public final class SessionHost implements AutoCloseable {
         private final Socket socket;
         private final UUID id;
         private final String name;
-        private final ArrayBlockingQueue<SessionWire.Message> outgoing = new ArrayBlockingQueue<>(128);
+        private final SessionOutbox outgoing = new SessionOutbox();
+        private List<SessionWire.Message> initialMessages = List.of();
         private Thread writer;
+        private volatile long pendingPing;
+        private long lastReply;
+        private int latency = -1;
+        private long lastSkipNotice;
 
         Peer(Socket socket, UUID id, String name) {
             this.socket = socket;
@@ -186,9 +316,32 @@ public final class SessionHost implements AutoCloseable {
 
         synchronized void startWriter(DataOutputStream out) {
             if (socket.isClosed()) return;
+            var initial = initialMessages;
+            initialMessages = List.of();
             writer = Thread.ofVirtual().name("ParallelWorlds-Peer-Writer").start(() -> {
                 try {
-                    while (!socket.isClosed()) SessionWire.write(out, outgoing.take());
+                    for (var message : initial) SessionWire.write(out, message);
+                    long lastReportedDrops = 0;
+                    long lastDropNotice = 0;
+                    long lastProbe = System.nanoTime() - 2_000_000_000L;
+                    while (!socket.isClosed()) {
+                        long now = System.nanoTime();
+                        if (now - lastProbe >= 2_000_000_000L
+                                && (pendingPing == 0 || now - lastProbe >= 8_000_000_000L)) {
+                            pendingPing = now;
+                            lastProbe = now;
+                            SessionWire.write(out, new SessionWire.Ping(now));
+                        }
+                        long dropped = outgoing.droppedBlocks();
+                        if (dropped > lastReportedDrops && now - lastDropNotice >= 2_000_000_000L) {
+                            int count = (int) Math.min(Integer.MAX_VALUE, dropped - lastReportedDrops);
+                            SessionWire.write(out, new SessionWire.SkippedBlocks(count));
+                            lastReportedDrops += count;
+                            lastDropNotice = now;
+                        }
+                        var message = outgoing.poll(500);
+                        if (message != null) SessionWire.write(out, message);
+                    }
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                 } catch (IOException ignored) {

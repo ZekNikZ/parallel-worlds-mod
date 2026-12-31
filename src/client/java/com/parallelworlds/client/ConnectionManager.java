@@ -1,10 +1,21 @@
 package com.parallelworlds.client;
 
 import com.parallelworlds.network.RemotePlayerSnapshot;
+import com.parallelworlds.network.session.BlockEditHistory;
 import com.parallelworlds.network.session.InviteCode;
 import com.parallelworlds.network.session.SessionClient;
 import com.parallelworlds.network.session.SessionHost;
+import com.parallelworlds.network.session.SessionWire.BlockEdit;
+import com.parallelworlds.network.session.SessionWire.EntityBatch;
+import com.parallelworlds.network.session.SessionWire.WorldProfile;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.Level;
 
 import java.io.IOException;
 import java.net.NetworkInterface;
@@ -18,14 +29,29 @@ public final class ConnectionManager {
     private static final ConnectionManager INSTANCE = new ConnectionManager();
     // Session state is owned by the Minecraft client thread. Network callbacks
     // only update the snapshot map captured for their own session.
-    private Map<UUID, RemotePlayerSnapshot> remotePlayers = new ConcurrentHashMap<>();
+    private volatile Map<UUID, RemotePlayerTrack> remotePlayers = new ConcurrentHashMap<>();
+    private volatile BlockEditHistory remoteBlocks = new BlockEditHistory();
     private State state = State.DISCONNECTED;
     private String detail = "Not connected";
-    private SessionHost host;
-    private SessionClient client;
+    private volatile SessionHost host;
+    private volatile SessionClient client;
     private String inviteCode;
-    private long lastSendNanos;
-    private long sessionId;
+    private volatile long sessionId;
+    private volatile LocalBlockCapture capture;
+
+    private record LocalBlockCapture(MinecraftServer server, UUID player, BlockEditHistory pending) {}
+    private WorldProfile localWorld;
+    private boolean worldCheckFinished;
+    private final Map<UUID, WorldProfile> reportedWorlds = new HashMap<>();
+    private long lastWorldCheck;
+    private EntityBatch lastEntitySample;
+    private long lastEntitySend;
+    private final RemoteEntityTracks remoteEntityTracks = new RemoteEntityTracks();
+    private volatile List<BlockEdit> blockFrame = List.of();
+    private long lastBlockWarning;
+    private long reportedLocalDrops;
+    private long reportedOutgoingDrops;
+    private long reportedIncomingDrops;
 
     private ConnectionManager() {}
     public static ConnectionManager get() { return INSTANCE; }
@@ -34,12 +60,16 @@ public final class ConnectionManager {
         leave();
         String token = InviteCode.newToken();
         var snapshots = remotePlayers;
+        var overlays = remoteBlocks;
         host = new SessionHost(port, token, localId, localName,
-                snapshot -> snapshots.put(snapshot.playerId(), snapshot),
-                snapshots::remove);
+                snapshot -> snapshots.compute(snapshot.playerId(),
+                        (id, previous) -> RemotePlayerTrack.update(previous, snapshot, System.nanoTime())),
+                id -> { snapshots.remove(id); overlays.removePlayer(id); }, overlays::update);
         inviteCode = "YOUR_IP:" + host.port() + "/" + token;
         state = State.HOSTING;
+        beginBlockCapture(localId);
         detail = "Hosting on TCP port " + host.port();
+        checkLocalWorld(localId, localName, token);
         return inviteCode;
     }
 
@@ -50,13 +80,15 @@ public final class ConnectionManager {
         detail = "Connecting...";
         long attempt = sessionId;
         var snapshots = remotePlayers;
+        var overlays = remoteBlocks;
         Minecraft minecraft = Minecraft.getInstance();
         Thread.startVirtualThread(() -> {
             try {
                 SessionClient connected = new SessionClient(parsedInvite, localId, localName,
-                        snapshot -> snapshots.put(snapshot.playerId(), snapshot),
-                        snapshots::remove,
-                        reason -> minecraft.execute(() -> finish(attempt, "Disconnected: " + reason)));
+                        snapshot -> snapshots.compute(snapshot.playerId(),
+                        (id, previous) -> RemotePlayerTrack.update(previous, snapshot, System.nanoTime())),
+                        id -> { snapshots.remove(id); overlays.removePlayer(id); },
+                        reason -> minecraft.execute(() -> finish(attempt, "Disconnected: " + reason)), overlays::update);
                 minecraft.execute(() -> {
                     if (attempt != sessionId) {
                         connected.close();
@@ -64,8 +96,10 @@ public final class ConnectionManager {
                     }
                     client = connected;
                     state = State.CONNECTED;
+                    beginBlockCapture(localId);
                     detail = "Connected to " + connected.welcome().hostName();
                     ParallelWorldsClient.feedback(detail);
+                    checkLocalWorld(localId, localName, parsedInvite.token());
                 });
             } catch (IOException error) {
                 minecraft.execute(() -> finish(attempt, "Connection failed: " + safeMessage(error)));
@@ -81,6 +115,7 @@ public final class ConnectionManager {
     }
 
     public void leave() {
+        capture = null;
         sessionId++;
         if (client != null) client.close();
         if (host != null) host.close();
@@ -90,7 +125,19 @@ public final class ConnectionManager {
         remotePlayers = new ConcurrentHashMap<>();
         state = State.DISCONNECTED;
         detail = "Not connected";
-        lastSendNanos = 0;
+        remoteBlocks = new BlockEditHistory();
+        localWorld = null;
+        worldCheckFinished = false;
+        lastWorldCheck = 0;
+        reportedWorlds.clear();
+        lastEntitySample = null;
+        lastEntitySend = 0;
+        remoteEntityTracks.update(List.of(), 0);
+        blockFrame = List.of();
+        lastBlockWarning = 0;
+        reportedLocalDrops = 0;
+        reportedOutgoingDrops = 0;
+        reportedIncomingDrops = 0;
     }
 
     public void tick(Minecraft minecraft) {
@@ -100,27 +147,197 @@ public final class ConnectionManager {
         }
         State current = state;
         if (current != State.HOSTING && current != State.CONNECTED) return;
-        long now = System.nanoTime();
-        if (now - lastSendNanos < 100_000_000L) return; // approximately 10 position updates per second
-        lastSendNanos = now;
+        reportWorldWarnings();
+        reportBlockDrops();
         var player = minecraft.player;
         RemotePlayerSnapshot snapshot = new RemotePlayerSnapshot(
                 player.getUUID(), player.getName().getString(),
                 minecraft.level.dimension().identifier().toString(),
                 player.getX(), player.getY(), player.getZ(),
                 player.getYRot(), player.getXRot(), System.currentTimeMillis());
-        if (current == State.HOSTING) {
-            host.publishLocalSnapshot(snapshot);
-        } else {
-            client.sendSnapshot(snapshot);
+        if (current == State.HOSTING) host.publishLocalSnapshot(snapshot);
+        else client.sendSnapshot(snapshot);
+        long now = System.nanoTime();
+        var entities = LocalEntityOverlay.capture(minecraft, snapshot.worldId());
+        if (!entities.equals(lastEntitySample) || now - lastEntitySend >= 500_000_000L) {
+            lastEntitySample = entities;
+            lastEntitySend = now;
+            if (current == State.HOSTING) host.publishEntityOverlay(entities);
+            else client.sendEntityOverlay(entities);
         }
+        remoteEntityTracks.update(receivedEntityOverlays(), now);
+        blockFrame = remoteBlocks.snapshot();
+        var blockCapture = capture;
+        if (blockCapture == null) return;
+        for (var edit : blockCapture.pending().drain(384)) {
+            if (current == State.HOSTING) host.publishBlockEdit(edit);
+            else client.sendBlockEdit(edit);
+        }
+    }
+
+    private void reportBlockDrops() {
+        long now = System.nanoTime();
+        if (lastBlockWarning != 0 && now - lastBlockWarning < 2_000_000_000L) return;
+        var localCapture = capture;
+        long local = localCapture == null ? 0 : localCapture.pending().evicted();
+        long outgoing = host != null ? host.skippedBlockEdits() : client.skippedBlockEdits();
+        long incoming = host != null ? host.receivedSkippedBlocks() : client.receivedSkippedBlocks();
+        long localDelta = local - reportedLocalDrops;
+        long outgoingDelta = outgoing - reportedOutgoingDrops;
+        long incomingDelta = incoming - reportedIncomingDrops;
+        if (localDelta + outgoingDelta + incomingDelta == 0) return;
+        lastBlockWarning = now;
+        reportedLocalDrops = local;
+        reportedOutgoingDrops = outgoing;
+        reportedIncomingDrops = incoming;
+        if (localDelta + outgoingDelta > 0) {
+            blockWarning("Skipped " + (localDelta + outgoingDelta)
+                    + " older outgoing block updates to keep the connection alive.");
+        }
+        if (incomingDelta > 0) {
+            blockWarning("An upstream queue skipped " + incomingDelta + " block updates. Some overlays may be missing.");
+        }
+
+        // A host's per-friend queue notifies that recipient directly. Share capture losses with all affected viewers.
+        if (host != null && localDelta > 0) host.reportSkippedBlocks((int) Math.min(Integer.MAX_VALUE, localDelta));
+        if (client != null && localDelta + outgoingDelta > 0) {
+            client.reportSkippedBlocks((int) Math.min(Integer.MAX_VALUE, localDelta + outgoingDelta));
+        }
+    }
+
+    private static void blockWarning(String message) {
+        ParallelWorldsClient.feedback(Component.literal(message).withColor(0xffff55));
+    }
+
+    private Collection<EntityBatch> receivedEntityOverlays() {
+        var localHost = host;
+        if (localHost != null) return localHost.entityOverlays();
+        var guest = client;
+        return guest != null ? guest.entityOverlays() : List.of();
+    }
+
+    private void beginBlockCapture(UUID player) {
+        var server = Minecraft.getInstance().getSingleplayerServer();
+        if (server != null) capture = new LocalBlockCapture(server, player, new BlockEditHistory(16_384));
+    }
+
+    private void checkLocalWorld(UUID id, String name, String token) {
+        var minecraft = Minecraft.getInstance();
+        var server = minecraft.getSingleplayerServer();
+        long attempt = sessionId;
+        if (server == null) {
+            finishWorldCheck(attempt, new WorldProfile(id, name, "", "", ""));
+            return;
+        }
+        server.execute(() -> {
+            WorldProfile profile = WorldCompatibility.capture(server, id, name, token);
+            minecraft.execute(() -> finishWorldCheck(attempt, profile));
+        });
+    }
+
+    private void finishWorldCheck(long attempt, WorldProfile profile) {
+        if (attempt != sessionId) return;
+        localWorld = profile;
+        worldCheckFinished = true;
+        if (host != null) host.publishLocalProfile(profile);
+        else if (client != null) client.sendWorldProfile(profile);
+        reportWorldWarnings();
+    }
+
+    private List<WorldProfile> peerWorlds() {
+        if (host != null) return host.worldProfiles();
+        if (client != null) return client.worldProfiles();
+        return List.of();
+    }
+
+    private void reportWorldWarnings() {
+        if (!worldCheckFinished) return;
+        long now = System.nanoTime();
+        if (now - lastWorldCheck < 500_000_000L && lastWorldCheck != 0) return;
+        lastWorldCheck = now;
+        var profiles = peerWorlds();
+        var active = new HashSet<UUID>();
+        for (var profile : profiles) {
+            active.add(profile.playerId());
+            if (profile.equals(reportedWorlds.put(profile.playerId(), profile))) continue;
+            var differences = WorldCompatibility.differences(localWorld, profile);
+            if (!differences.isEmpty()) {
+                ParallelWorldsClient.feedback(Component.literal("World compatibility for " + profile.playerName() + ": ")
+                        .append(formatDifferences(differences))
+                        .append(". Terrain may differ. Use /pw world for details."));
+            }
+        }
+        reportedWorlds.keySet().retainAll(active);
+    }
+
+    int showWorldCompatibility() {
+        if (state != State.HOSTING && state != State.CONNECTED) {
+            ParallelWorldsClient.feedback("No active Parallel Worlds session.");
+            return 0;
+        }
+        if (!worldCheckFinished) {
+            ParallelWorldsClient.feedback("Checking this world's generation settings…");
+            return 1;
+        }
+        var peers = peerWorlds();
+        if (peers.isEmpty()) {
+            ParallelWorldsClient.feedback("No comparison received from a friend yet.");
+        }
+        peers.stream().sorted(Comparator.comparing(WorldProfile::playerName)).forEach(profile -> {
+            var differences = WorldCompatibility.differences(localWorld, profile);
+            ParallelWorldsClient.feedback(Component.literal(profile.playerName() + ": ")
+                    .append(differences.isEmpty() ? Component.literal("Checked settings match") : formatDifferences(differences))
+                    .append("."));
+        });
+        return 1;
+    }
+
+    private static MutableComponent formatDifferences(List<WorldCompatibility.Difference> differences) {
+        var message = Component.empty();
+        for (int i = 0; i < differences.size(); i++) {
+            if (i > 0) message.append("; ");
+            var difference = differences.get(i);
+            message.append(Component.literal(difference.message()).withColor(difference.color()));
+        }
+        return message;
     }
 
     public State state() { return state; }
     public String detail() { return detail; }
     public String inviteCode() { return inviteCode; }
+    public int latency(UUID id) {
+        var localHost = host;
+        if (localHost != null) return localHost.latency(id);
+        var guest = client;
+        return guest == null ? -1 : guest.latency(id);
+    }
+
     public int peerCount() { SessionHost h = host; return h == null ? -1 : h.peerCount(); }
-    public Collection<RemotePlayerSnapshot> remotePlayers() { return List.copyOf(remotePlayers.values()); }
+    public Collection<RemotePlayerSnapshot> remotePlayers() {
+        return remotePlayers.values().stream().map(RemotePlayerTrack::latest).toList();
+    }
+
+    Collection<RemotePlayerTrack> playerTracks() { return remotePlayers.values(); }
+    List<RemoteEntityTracks.PeerTrack> entityOverlays() { return remoteEntityTracks.frame(); }
+    List<BlockEdit> blockOverlays() { return blockFrame; }
+
+    public static void captureBlockEdit(Level level, BlockPos pos, BlockState previous, BlockState current) {
+        var capture = get().capture;
+        if (capture == null || !(level instanceof ServerLevel serverLevel) || previous == current) return;
+        var sourceServer = serverLevel.getServer();
+        if (capture.server() != sourceServer || !sourceServer.isSameThread()) return;
+        String before = RemoteBlockOverlays.stateKey(previous);
+        String after = RemoteBlockOverlays.stateKey(current);
+        if (before.equals(after)) return;
+        capture.pending().update(new BlockEdit(capture.player(), level.dimension().identifier().toString(),
+                pos.getX(), pos.getY(), pos.getZ(), before, after));
+    }
+
+    long skippedBlockEdits() {
+        var localCapture = capture;
+        long local = localCapture == null ? 0 : localCapture.pending().evicted();
+        return local + (host != null ? host.skippedBlockEdits() : client != null ? client.skippedBlockEdits() : 0);
+    }
 
     public static List<String> localAddresses() {
         List<String> result = new ArrayList<>();

@@ -3,12 +3,13 @@
   "id": "parallelworlds",
   "version": "${version}",
   "name": "Parallel Worlds",
-  "description": "Connect independent Minecraft worlds directly and share display-only player position snapshots.",
+  "description": "Connect independent Minecraft worlds directly and share display-only player positions and block edits.",
   "authors": [
     "Parallel Worlds Team"
   ],
   "license": "MIT",
   "environment": "client",
+  "mixins": ["parallelworlds.client.mixins.json"],
   "entrypoints": {
     "main": [
       "com.parallelworlds.ParallelWorlds"

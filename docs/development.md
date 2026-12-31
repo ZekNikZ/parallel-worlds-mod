@@ -66,3 +66,31 @@ Install steps are in the root [README](../README.md#install-on-windows).
 Across different networks, either use a VPN-style network such as Tailscale (this has worked;
 use the host's Tailscale address) or forward the TCP port and use the host's public IP.
 Never commit real invite codes or personal IP addresses; the repository is public.
+
+For live block verification, place and break a dirt block while both clients are connected. Check the tinted cube, crossed outline, and independent collision on the viewing client. The loopback smoke test checks ordered block updates from guests and host.
+
+For 0.1.6, verify placing then breaking dirt in an empty cell clears the overlay, then break a matching terrain block with TNT. Verify Tab opens the player list and changing a color updates both overlay types.
+
+For 0.1.8, place blocks as both host and guest while the session is running, then join with a third client. Confirm existing overlays appear and further changes still arrive. Run `/scoreboard` and check the clickable controls, then verify `/scoreboard objectives list` still reaches Minecraft when commands are allowed.
+
+For 0.1.9, hold and release Tab to verify the roster appears and disappears. Open the settings with Shift+Tab, check the palette and visibility controls, and verify that late-join overlays still arrive.
+
+For 0.1.10, set a dummy objective in Minecraft’s list display slot and give a connected friend a score. Hold Tab and verify their row shows that score, then check Shift+Tab settings.
+
+For 0.1.11, with no world list objective set, start a host and hold Tab before anyone joins. Confirm the native list appears without scores. Once a friend connects, check the color and both visibility controls without releasing Tab.
+
+For 0.1.12, hold Tab for several seconds to check focus stays still, then click all three row controls. The loopback smoke test checks that the host and guests receive measured latency.
+
+For 0.1.13, move the camera while holding Tab, then right-click and wait through several seconds of key repeat. Check that the cursor stays available and the controls respond until Tab is released.
+
+For 0.1.14, confirm right-click draws a HUD pointer while Tab is held, mouse movement moves only the pointer in that mode, and releasing Tab restores camera movement. On Windows, hold Tab beyond the keyboard repeat delay and check for flicker.
+
+For 0.1.15, unlock the system cursor and keep Tab held while repeatedly moving the mouse. Check that the cursor stays visible beyond the keyboard repeat delay and is captured again on release.
+
+For 0.1.17, use separate worlds with matching generation settings and check `/pw world`. Repeat with a different seed or generation option and check for the appropriate chat warnings.
+
+For 0.1.18, connect from mismatching worlds and verify the chat colors. Place several thousand blocks in a temporary world and check that the clients remain connected. The loopback smoke test sends 6,500 distinct block edits through a guest, host, and observer.
+
+For 0.1.19, summon a mob and drop an item near one client and verify both outlines and labels from another. Remove them and verify the markers clear. Overload a temporary world’s block queue to check yellow notices on both clients without disconnecting.
+
+For 0.1.20, toggle Mobs and Entities independently from Tab while viewing a cow and a dropped item. Watch an entity move and verify block placement and removal still appear.

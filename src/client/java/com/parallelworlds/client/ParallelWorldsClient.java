@@ -9,6 +9,8 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.ClickEvent;
@@ -23,6 +25,8 @@ public final class ParallelWorldsClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        LevelRenderEvents.BEFORE_GIZMOS.register(RemotePlayerRenderer::render);
+        LevelExtractionEvents.END_EXTRACTION.register(RemotePlayerRenderer::extractBlockOverlays);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> ConnectionManager.get().leave());
         ClientTickEvents.END_CLIENT_TICK.register(client -> ConnectionManager.get().tick(client));
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, buildContext) -> dispatcher.register(
@@ -37,6 +41,7 @@ public final class ParallelWorldsClient implements ClientModInitializer {
                         .then(ClientCommands.literal("leave").executes(context -> leave()))
                         .then(ClientCommands.literal("status").executes(context -> status()))
                         .then(ClientCommands.literal("players").executes(context -> players()))
+                        .then(ClientCommands.literal("world").executes(context -> ConnectionManager.get().showWorldCompatibility()))
         ));
         ParallelWorlds.LOGGER.info("Parallel Worlds client initialized. Use /pw host or /pw join.");
     }
@@ -88,6 +93,8 @@ public final class ParallelWorldsClient implements ClientModInitializer {
         if (manager.inviteCode() != null) feedback("Invite template: " + manager.inviteCode());
         if (manager.peerCount() >= 0) feedback("Connected remote players: " + manager.peerCount());
         feedback("Remote players with a position: " + manager.remotePlayers().size());
+        long skipped = manager.skippedBlockEdits();
+        if (skipped > 0) feedback(Component.literal("Older block updates skipped under load: " + skipped).withColor(0xffff55));
         return 1;
     }
 
@@ -98,7 +105,7 @@ public final class ParallelWorldsClient implements ClientModInitializer {
             feedback("No remote player snapshots received yet.");
             return 1;
         }
-        feedback("Remote players (position updates target 10 Hz):");
+        feedback("Remote players (position updates up to 20 Hz):");
         for (RemotePlayerSnapshot player : snapshots) {
             feedback(player.displayName() + " @ " + player.worldId() + " ("
                     + String.format("%.1f, %.1f, %.1f", player.x(), player.y(), player.z()) + ")");
@@ -114,7 +121,7 @@ public final class ParallelWorldsClient implements ClientModInitializer {
         feedback(Component.literal(message));
     }
 
-    private static void feedback(Component message) {
+    static void feedback(Component message) {
         Minecraft.getInstance().gui.chatListener().handleSystemMessage(
                 Component.literal("[Parallel Worlds] ").append(message), false);
     }

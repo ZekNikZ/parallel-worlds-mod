@@ -26,6 +26,9 @@ package also avoids Minecraft classes, which lets the smoke test run without the
 | `main/network/session/SessionHost.java` | Accepts, authenticates and relays peers |
 | `main/network/session/SessionClient.java` | Guest connection |
 | `client/ConnectionManager.java` | Session state, remote snapshot map, position sampling |
+| `client/RemoteBlockOverlays.java` | Bounded session cache for block edits |
+| `client/RemotePlayerTrack.java` | Render-time interpolation between snapshots |
+| `client/RemotePlayerRenderer.java` | Client-side gizmos for nearby players in the same dimension |
 | `client/ParallelWorldsClient.java` | Client entrypoint, `/pw` commands, chat output |
 
 Also: `dev-tests/SessionSmokeTest.java` (loopback test) and
@@ -45,22 +48,53 @@ wired in.
 
 ## Data flow
 
-1. On every client tick, `ConnectionManager.tick` samples the local player at most once per
-   100 ms (about 10 Hz): UUID, name, dimension id, position, yaw, pitch, timestamp.
+1. On every client tick, `ConnectionManager.tick` samples the local player each game tick (up to 20 Hz): UUID, name, dimension id, position, yaw, pitch, timestamp.
 2. A host calls `SessionHost.publishLocalSnapshot`, which broadcasts it. A guest calls
    `SessionClient.sendSnapshot`.
 3. The host checks that a guest's snapshot carries that guest's UUID, replaces the name with
    the one from the handshake, stores it as the latest, and relays it to the other guests.
 4. Receivers put snapshots into `ConnectionManager`'s map keyed by player UUID.
-5. `/pw players` reads that map. Nothing is rendered in the world yet.
+5. `/pw players` reads that map. The Fabric render callback reads the same snapshots and draws markers and names using per-frame gizmos.
 
 `worldId` is the dimension id (for example `minecraft:overworld`). It does not identify a save
 or a seed.
 
+The full chunk listener observes successful block-state changes on the local integrated server’s main
+thread, including explosions. The receiver stores the first observed state and the newest state per
+player, dimension and coordinate in a session cache of up to 8,192 entries. During frame extraction,
+the renderer compares those states against the viewer’s loaded blocks and skips matching cells.
+A return to air in a cell first seen as air clears the difference.
+The renderer draws placements as filled cubes
+and breaks as crossed outlines within 64 blocks in the same dimension. It interpolates player
+markers from the currently displayed position toward each new sample over 100 ms, and snaps
+on dimension changes or moves longer than eight blocks between updates.
+
+Minecraft’s player-list renderer receives display-only entries for connected friends in an
+integrated-server session. It reads the ordinary scoreboard list display slot, which the viewer
+can set using the vanilla command. The mod does not add friends to the local connection’s player
+collection or change the saved scoreboard. If the world has no list objective, a private client scoreboard supplies an empty one during the session. Holding the player-list key displays the native rows without opening a screen. A right-click while holding the key opens a transparent screen with the system cursor and consumes the click before gameplay. The keyboard hook consumes Tab events before Minecraft selects keyboard input mode, which normally hides the system cursor. The player-list key release closes the screen. The row controls and palette draw beveled click targets inside the native roster. Native bars use session round-trip measurements.
+
+The host stores up to 8,192 current changes by player, dimension and position. It takes a
+snapshot when admitting a peer. That peer’s writer sends welcome, positions and block history
+before draining queued live events. Disconnect removes that player’s history.
+
+The integrated server snapshots world compatibility once when hosting or joining. The mod
+compares separate fingerprints for the seed, generation settings, and installed non-client
+mods. The host relays and retains one profile per connected friend. The client prints warnings
+and exposes the comparison with `/pw world`.
+
+On each Minecraft client tick, the mod samples up to 48 loaded non-player entities within
+64 blocks. It sends changed samples on ticks and refreshes unchanged samples twice per second.
+The receiver keeps the latest dimension-scoped sample per player and expires it after two seconds.
+Entity UUIDs let the client blend positions between samples with the same interpolation as player
+markers. The roster’s Mobs toggle controls creatures and Entities controls the other objects.
+The client publishes its latest received block state for display on ticks, in addition to draining
+outgoing block edits on ticks.
+
 ## Data isolation
 
 The boundary holds by construction: network code only produces `RemotePlayerSnapshot` values,
-which are not Minecraft entities, and the only consumer is chat output. Any new message type or
+which are not Minecraft entities, and the consumers are chat output and the client renderer. Any new message type or
 renderer must keep remote data out of level, entity, chunk and save APIs (see
 [overview.md](overview.md#engineering-rules)).
 
@@ -84,17 +118,23 @@ renderer must keep remote data out of level, entity, chunk and save APIs (see
   use) has already dropped the previous session. A malformed invite is rejected before that.
 - The session also ends when the player or level becomes null, and when the client stops.
 
+Local block capture coalesces by coordinate before the client drains up to 384 changes per
+tick. Each writer separates control traffic, latest player positions, and up to 16,384
+pending block coordinates. It gives control frames priority and rotates between player, entity and block frames. A block frame can contain 12 edits. The oldest pending coordinate
+is evicted if a block buffer fills, and the owning client can see the count in `/pw status`.
+The block buffer never closes the connection. Drop counts produce yellow chat notices on the sender and on affected viewers.
+
 ## Backpressure and limits
 
 | Item | Value |
 | --- | --- |
 | Remote players per host | 32 (safety cap, untested) |
 | Open sockets including pending handshakes | 48 |
-| Guest outgoing queue | 1 snapshot; a newer one replaces it |
-| Host per-peer outgoing queue | 128 messages; overflow disconnects the peer |
+| Guest outgoing queue | Separate controls, latest positions, and a bounded block backlog |
+| Host per-peer outgoing queue | Separate controls, latest positions, and a bounded block backlog |
 | Guest connect / handshake read timeout | 10 s / 10 s |
 | Host handshake read timeout | 15 s |
-| After handshake | No read timeout; TCP keepalive only, no heartbeat |
+| After handshake | Latency probes and TCP keepalive; no read timeout |
 
 ## Commands
 

@@ -1,6 +1,6 @@
 # Status and roadmap
 
-Current version: **0.1.20** (last updated 2026-12-31).
+Current version: **0.1.21** (last updated 2027-01-01).
 
 ## Working
 
@@ -46,6 +46,8 @@ Current version: **0.1.20** (last updated 2026-12-31).
 | Entity overlays and skip notices | A second Fabric client saw a cow and a stack of three diamonds, then saw both markers disappear. An edit of 32,768 blocks triggered yellow skip notices on both clients without disconnecting. | 0.1.19 |
 | Entity visibility and tick updates | In two Fabric clients, independently hid a cow and a diamond stack, moved the cow, and observed a remote block appear and clear. A targeted check verified midpoint interpolation and continuity across samples. | 0.1.20 |
 
+0.1.21 compiles and passes the session smoke test. A targeted journal check saved and reloaded a placement and a break, and confirmed that a temporary placement was skipped on replay. Account skin loading and the three display modes still need an in-game check with friends.
+
 The 0.1.6 features were tested on Linux over loopback. They still need a two-player Tailscale test on Windows. Router port forwarding and sessions with more than a few players remain untested.
 
 ## Roadmap
@@ -66,5 +68,5 @@ The 0.1.6 features were tested on Linux over loopback. They still need a two-pla
 - Latency probes do not force a disconnect when a reply is missing; there is no post-handshake read timeout
 - Compatibility checks do not compare generated chunks or all mod-specific settings
 - No explicit mod-version or Minecraft-version check in the handshake, only the protocol version
-- No block history across sessions or scan of builds from before hosting
+- Builds and missing blocks that predate installation of 0.1.21 are not scanned
 - `fabric.mod.json` accepts any Fabric API version

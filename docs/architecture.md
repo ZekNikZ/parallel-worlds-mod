@@ -54,7 +54,7 @@ wired in.
 3. The host checks that a guest's snapshot carries that guest's UUID, replaces the name with
    the one from the handshake, stores it as the latest, and relays it to the other guests.
 4. Receivers put snapshots into `ConnectionManager`'s map keyed by player UUID.
-5. `/pw players` reads that map. The Fabric render callback reads the same snapshots and draws markers and names using per-frame gizmos.
+5. `/pw players` reads that map. The Fabric render callback reads the same snapshots and submits display-only avatar render states and uses per-frame gizmos for names. Skins use Minecraft’s account-profile lookup with a default fallback. Avatars are never added to the level.
 
 `worldId` is the dimension id (for example `minecraft:overworld`). It does not identify a save
 or a seed.
@@ -145,3 +145,5 @@ The block buffer never closes the connection. Drop counts produce yellow chat no
 | `/pw status` | State, detail, peer count when hosting, known remote positions. When hosting it shows a `YOUR_IP:PORT/TOKEN` template. |
 | `/pw players` | Remote players with dimension and coordinates |
 | `/pw leave` | Close the session |
+
+The integrated server records local block changes in a bounded per-world journal even when the client is disconnected. It writes the journal beside the world data on save and repopulates the existing outgoing queue when hosting or joining. The viewer compares those edits to loaded local cells. Per-friend display settings choose outline, translucent gizmo, or a block model from the viewer’s resources.

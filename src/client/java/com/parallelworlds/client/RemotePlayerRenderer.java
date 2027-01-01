@@ -1,5 +1,26 @@
 package com.parallelworlds.client;
 
+import com.mojang.authlib.services.ProfileResult;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.client.renderer.block.BlockModelRenderState;
+import net.minecraft.client.renderer.block.BlockModelResolver;
+import net.minecraft.client.renderer.block.model.BlockDisplayContext;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.commands.arguments.blocks.BlockStateParser;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.PlayerSkin;
+import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.List;
 import com.parallelworlds.network.session.SessionWire.BlockEdit;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionContext;
@@ -18,6 +39,10 @@ final class RemotePlayerRenderer {
     private static final double RANGE = 128;
 
     private static volatile List<BlockEdit> visibleEdits = List.of();
+
+    private static final Map<UUID, CompletableFuture<PlayerSkin>> skins = new HashMap<>();
+    private static final LinkedHashMap<String, Optional<BlockState>> blockStates = new LinkedHashMap<>();
+    private static final BlockDisplayContext blockDisplay = BlockDisplayContext.create();
 
     private RemotePlayerRenderer() {}
 
@@ -59,10 +84,6 @@ final class RemotePlayerRenderer {
                 if (camera.distanceToSqr(feet) > RANGE * RANGE) continue;
 
                 int color = PlayerColors.color(player.playerId());
-                int fill = (color & 0xffffff) | 0x44000000;
-                var style = GizmoStyle.strokeAndFill(color, 2, fill);
-                Gizmos.cuboid(new AABB(-0.30, 0, -0.30, 0.30, 1.38, 0.30).move(feet), style).setAlwaysOnTop();
-                Gizmos.cuboid(new AABB(-0.24, 1.38, -0.24, 0.24, 1.86, 0.24).move(feet), style).setAlwaysOnTop();
                 Gizmos.billboardText(player.displayName(), feet.add(0, 2.1, 0),
                         TextGizmo.Style.forColorAndCentered(color)).setAlwaysOnTop();
             }
@@ -97,7 +118,14 @@ final class RemotePlayerRenderer {
                 int color = PlayerColors.color(edit.playerId());
                 var box = new AABB(-0.505, -0.505, -0.505, 0.505, 0.505, 0.505).move(center);
                 if (!RemoteBlockOverlays.AIR.equals(edit.after())) {
-                    Gizmos.cuboid(box, GizmoStyle.strokeAndFill(color, 2, (color & 0xffffff) | 0x44000000));
+                    var mode = PlayerColors.blockMode(edit.playerId());
+                    if (mode == PlayerColors.BlockMode.SOLID && blockState(edit).isPresent()) continue;
+                    var style = switch (mode) {
+                        case OUTLINE -> GizmoStyle.stroke(color, 2);
+                        case FILL -> GizmoStyle.strokeAndFill(color, 2, (color & 0xffffff) | 0x44000000);
+                        case SOLID -> GizmoStyle.fill(color);
+                    };
+                    Gizmos.cuboid(box, style);
                 } else {
                     Gizmos.cuboid(box, GizmoStyle.stroke(color, 1)).setAlwaysOnTop();
                     Gizmos.line(new Vec3(box.minX, box.minY, box.minZ),
@@ -109,4 +137,87 @@ final class RemotePlayerRenderer {
         }
     }
 
+    static void submitModels(LevelSubmitContext context) {
+        var minecraft = Minecraft.getInstance();
+        var level = minecraft.level;
+        if (level == null) return;
+        var connection = ConnectionManager.get();
+        var players = connection.playerTracks();
+        String dimension = level.dimension().identifier().toString();
+        Vec3 camera = context.levelState().cameraRenderState.pos;
+        long now = System.nanoTime();
+        skins.keySet().removeIf(id -> players.stream().noneMatch(track -> track.latest().playerId().equals(id)));
+        for (var track : players) {
+            var player = track.latest();
+            if (!dimension.equals(player.worldId()) || !PlayerColors.showsPlayer(player.playerId())) continue;
+            var feet = track.positionAt(now);
+            if (camera.distanceToSqr(feet) > RANGE * RANGE) continue;
+            var avatar = new AvatarRenderState();
+            avatar.entityType = EntityTypes.PLAYER;
+            avatar.skin = skins.computeIfAbsent(player.playerId(), id -> loadSkin(minecraft, id))
+                    .getNow(DefaultPlayerSkin.get(player.playerId()));
+            avatar.pose = Pose.STANDING;
+            avatar.scale = avatar.ageScale = 1;
+            avatar.bodyRot = player.yaw();
+            avatar.xRot = player.pitch();
+            avatar.lightCoords = LightCoordsUtil.FULL_BRIGHT;
+            avatar.showHat = avatar.showJacket = true;
+            avatar.showLeftPants = avatar.showRightPants = true;
+            avatar.showLeftSleeve = avatar.showRightSleeve = true;
+            avatar.x = feet.x;
+            avatar.y = feet.y;
+            avatar.z = feet.z;
+            Vec3 relative = feet.subtract(camera);
+            minecraft.getEntityRenderDispatcher().submit(avatar, context.levelState().cameraRenderState,
+                    relative.x, relative.y, relative.z, context.poseStack(), context.submitNodeCollector());
+        }
+        for (var edit : visibleEdits) {
+            if (!dimension.equals(edit.dimension()) || RemoteBlockOverlays.AIR.equals(edit.after())
+                    || PlayerColors.blockMode(edit.playerId()) != PlayerColors.BlockMode.SOLID) continue;
+            if (camera.distanceToSqr(edit.x() + 0.5, edit.y() + 0.5, edit.z() + 0.5) <= 64 * 64) {
+                submitBlock(context, minecraft, edit, camera);
+            }
+        }
+    }
+
+    private static CompletableFuture<PlayerSkin> loadSkin(Minecraft minecraft, UUID id) {
+        var fallback = DefaultPlayerSkin.get(id);
+        return CompletableFuture.supplyAsync(() -> minecraft.services().sessionService().fetchProfile(id, true),
+                        net.minecraft.util.Util.backgroundExecutor())
+                .thenCompose(result -> Optional.ofNullable(result).map(ProfileResult::profile)
+                        .map(minecraft.getSkinManager()::get)
+                        .orElseGet(() -> CompletableFuture.completedFuture(Optional.empty())))
+                .handle((skin, error) -> error == null ? skin.filter(PlayerSkin::secure).orElse(fallback) : fallback);
+    }
+
+    private static Optional<BlockState> blockState(BlockEdit edit) {
+        var state = blockStates.computeIfAbsent(edit.after(), RemotePlayerRenderer::parseBlock);
+        if (blockStates.size() > 1024) blockStates.pollFirstEntry();
+        return state;
+    }
+
+    private static void submitBlock(LevelSubmitContext context, Minecraft minecraft, BlockEdit edit, Vec3 camera) {
+        var state = blockState(edit).orElse(null);
+        if (state == null) return;
+        var model = new BlockModelRenderState();
+        new BlockModelResolver(minecraft.getModelManager()).update(model, state, blockDisplay);
+        if (model.isEmpty()) return;
+        var pose = context.poseStack();
+        pose.pushPose();
+        pose.translate(edit.x() - camera.x, edit.y() - camera.y, edit.z() - camera.z);
+        model.submit(pose, context.submitNodeCollector(), LightCoordsUtil.FULL_BRIGHT, 0, -1);
+        pose.popPose();
+    }
+
+    private static Optional<BlockState> parseBlock(String key) {
+        if (!key.startsWith("Block{")) return Optional.empty();
+        int end = key.indexOf('}');
+        if (end < 0) return Optional.empty();
+        try {
+            return Optional.of(BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK,
+                    key.substring(6, end) + key.substring(end + 1), false).blockState());
+        } catch (CommandSyntaxException error) {
+            return Optional.empty();
+        }
+    }
 }

@@ -25,6 +25,7 @@ public final class ParallelWorldsClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        LevelRenderEvents.COLLECT_SUBMITS.register(RemotePlayerRenderer::submitModels);
         LevelRenderEvents.BEFORE_GIZMOS.register(RemotePlayerRenderer::render);
         LevelExtractionEvents.END_EXTRACTION.register(RemotePlayerRenderer::extractBlockOverlays);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> ConnectionManager.get().leave());

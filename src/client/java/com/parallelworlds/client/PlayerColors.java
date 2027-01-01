@@ -36,6 +36,19 @@ final class PlayerColors {
         save();
     }
 
+    enum BlockMode { FILL, OUTLINE, SOLID }
+
+    static BlockMode blockMode(UUID player) {
+        var modes = BlockMode.values();
+        return modes[Math.floorMod(parseIndex(choices.getProperty(player + ".blockMode"), 0), modes.length)];
+    }
+
+    static void cycleBlockMode(UUID player) {
+        choices.setProperty(player + ".blockMode",
+                Integer.toString((blockMode(player).ordinal() + 1) % BlockMode.values().length));
+        save();
+    }
+
     static boolean showsBlocks(UUID player) { return isShown(player, ".blocks"); }
     static boolean showsPlayer(UUID player) { return isShown(player, ".player"); }
     static boolean showsMobs(UUID player) { return isShown(player, ".mobs"); }

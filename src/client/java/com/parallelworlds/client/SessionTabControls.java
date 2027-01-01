@@ -13,6 +13,7 @@ import java.util.function.Predicate;
 /** Mouse-driven roster controls drawn entirely in Minecraft's HUD. */
 public final class SessionTabControls {
     private static final int COLOR_WIDTH = 11;
+    private static final int MODE_WIDTH = 16;
     private static final int GAP = 2;
     private static final int COMPACT_WIDTH = 16;
     private static final List<Toggle> TOGGLES = List.of(
@@ -32,11 +33,11 @@ public final class SessionTabControls {
 
     public static boolean compact(int screenWidth, int playerCount) {
         int columns = Math.max(1, (playerCount + 19) / 20);
-        return (screenWidth - 50) / columns < 255;
+        return (screenWidth - 50) / columns < 273;
     }
 
     public static int rowWidth(boolean compact) {
-        int width = COLOR_WIDTH;
+        int width = COLOR_WIDTH + GAP + MODE_WIDTH;
         for (var toggle : TOGGLES) width += GAP + toggle.width(compact);
         return width;
     }
@@ -56,6 +57,17 @@ public final class SessionTabControls {
                         graphics.mouseX(), graphics.mouseY());
             }
             left += width + GAP;
+        }
+        var mode = PlayerColors.blockMode(id);
+        toggle(graphics, font, left, y, MODE_WIDTH, mode.name().substring(0, 1), true, controls != null);
+        if (controls != null && inside(graphics.mouseX(), graphics.mouseY(), left, y, MODE_WIDTH, ROW_HEIGHT)) {
+            String label = switch (mode) {
+                case FILL -> "Translucent fill";
+                case OUTLINE -> "Outlines";
+                case SOLID -> "Solid";
+            };
+            graphics.setTooltipForNextFrame(Component.literal(label + " (click to change)"),
+                    graphics.mouseX(), graphics.mouseY());
         }
     }
 
@@ -140,6 +152,7 @@ public final class SessionTabControls {
                 }
                 left += buttonWidth + GAP;
             }
+            if (x >= left) PlayerColors.cycleBlockMode(row.player());
             return;
         }
     }

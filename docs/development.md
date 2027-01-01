@@ -94,3 +94,5 @@ For 0.1.18, connect from mismatching worlds and verify the chat colors. Place se
 For 0.1.19, summon a mob and drop an item near one client and verify both outlines and labels from another. Remove them and verify the markers clear. Overload a temporary world’s block queue to check yellow notices on both clients without disconnecting.
 
 For 0.1.20, toggle Mobs and Entities independently from Tab while viewing a cow and a dropped item. Watch an entity move and verify block placement and removal still appear.
+
+For 0.1.21, place a block and break an existing block before hosting. Save and reopen the world, then host and check both overlays from a second client. Cycle the F/O/S control in Tab and verify both account skins with signed-in players.

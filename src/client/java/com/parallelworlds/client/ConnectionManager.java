@@ -39,6 +39,19 @@ public final class ConnectionManager {
     private volatile long sessionId;
     private volatile LocalBlockCapture capture;
 
+    private static final Map<MinecraftServer, LocalBlockJournal> JOURNALS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
+    private static LocalBlockJournal journal(MinecraftServer server) {
+        return JOURNALS.computeIfAbsent(server, key -> new LocalBlockJournal(key.getWorldPath(
+                net.minecraft.world.level.storage.LevelResource.ROOT).resolve("parallel-worlds-edits-v1.dat")));
+    }
+
+    public static void saveLocalJournal(MinecraftServer server) {
+        var existing = JOURNALS.get(server);
+        if (existing != null) existing.save();
+    }
+
     private record LocalBlockCapture(MinecraftServer server, UUID player, BlockEditHistory pending) {}
     private WorldProfile localWorld;
     private boolean worldCheckFinished;
@@ -114,7 +127,7 @@ public final class ConnectionManager {
         ParallelWorldsClient.feedback(message);
     }
 
-    public void leave() {
+    public synchronized void leave() {
         capture = null;
         sessionId++;
         if (client != null) client.close();
@@ -218,7 +231,15 @@ public final class ConnectionManager {
 
     private void beginBlockCapture(UUID player) {
         var server = Minecraft.getInstance().getSingleplayerServer();
-        if (server != null) capture = new LocalBlockCapture(server, player, new BlockEditHistory(16_384));
+        if (server == null) return;
+        long attempt = sessionId;
+        var source = new LocalBlockCapture(server, player, new BlockEditHistory(16_384));
+        server.execute(() -> {
+            journal(server).replay(player, source.pending());
+            synchronized (this) {
+                if (attempt == sessionId) capture = source;
+            }
+        });
     }
 
     private void checkLocalWorld(UUID id, String name, String token) {
@@ -322,15 +343,19 @@ public final class ConnectionManager {
     List<BlockEdit> blockOverlays() { return blockFrame; }
 
     public static void captureBlockEdit(Level level, BlockPos pos, BlockState previous, BlockState current) {
-        var capture = get().capture;
-        if (capture == null || !(level instanceof ServerLevel serverLevel) || previous == current) return;
-        var sourceServer = serverLevel.getServer();
-        if (capture.server() != sourceServer || !sourceServer.isSameThread()) return;
+        if (!(level instanceof ServerLevel serverLevel) || previous == current) return;
+        var server = serverLevel.getServer();
+        if (!(server instanceof net.minecraft.client.server.IntegratedServer) || !server.isSameThread()) return;
+        var owner = server.getSingleplayerProfile();
+        if (owner == null) return;
         String before = RemoteBlockOverlays.stateKey(previous);
         String after = RemoteBlockOverlays.stateKey(current);
         if (before.equals(after)) return;
-        capture.pending().update(new BlockEdit(capture.player(), level.dimension().identifier().toString(),
-                pos.getX(), pos.getY(), pos.getZ(), before, after));
+        var edit = new BlockEdit(owner.id(), level.dimension().identifier().toString(),
+                pos.getX(), pos.getY(), pos.getZ(), before, after);
+        journal(server).record(edit);
+        var capture = get().capture;
+        if (capture != null && capture.server() == server) capture.pending().update(edit);
     }
 
     long skippedBlockEdits() {

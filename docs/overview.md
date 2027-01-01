@@ -92,3 +92,5 @@ save. The only exception is an explicitly isolated spectator view.
 - Clear Windows installation and testing instructions, problems explained plainly.
 - No claims that something was tested when it was not.
 - A friend is available for two-player testing.
+
+Friends can be shown as skinned avatars. Each friend’s blocks have an independent outline, translucent fill, or solid display mode. Local changes are recorded before and between sessions starting with 0.1.21.

@@ -1,6 +1,6 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# Parallel Worlds 0.1.21
+# Parallel Worlds 0.1.22
 
 A Fabric client mod for Minecraft Java Edition 26.4.1. Play in separate saves and exchange live positions over a direct TCP connection. Use `/pw players` to see where your friends are.
 
@@ -23,7 +23,7 @@ Run `gradle clean build` from this folder with Java 25 and Gradle 9.9 or newer. 
 
 1. Use the [Fabric Installer](https://fabricmc.net/use/installer/) to create a client profile for Minecraft **26.4.1** and Fabric Loader **0.20.1**.
 2. In the Minecraft Launcher, open the Fabric profile's game directory. The default is `%APPDATA%\.minecraft`. Create a `mods` folder in that directory if needed.
-3. Copy `build/libs/parallel-worlds-0.1.21.jar` and [Fabric API 0.170.1+26.4.1](https://modrinth.com/mod/fabric-api/version/0.170.1%2B26.4.1) into `mods`. Remove any older Parallel Worlds JAR from that folder.
+3. Copy `build/libs/parallel-worlds-0.1.22.jar` and [Fabric API 0.170.1+26.4.1](https://modrinth.com/mod/fabric-api/version/0.170.1%2B26.4.1) into `mods`. Remove any older Parallel Worlds JAR from that folder.
 4. Start the Fabric profile. On each computer, open a separate single-player world with the same seed and world-generation settings if you want matching terrain.
 
 ## Connect two players
@@ -49,7 +49,7 @@ Position snapshots are sent up to 20 times per second. The game blends between t
 
 ### See block edits
 
-Install 0.1.21 on both computers to share recorded edits and use the new displays. Look at the same coordinates within 64 blocks in the same dimension.
+Install 0.1.22 on both computers. This update uses a new connection protocol. Look at the same coordinates within 64 blocks in the same dimension.
 A tinted cube marks a friend’s block that differs from yours. A crossed outline marks a
 block your friend removed that still exists in your world. If your friend builds in an
 empty spot and then clears it again, the overlay goes away. TNT damage is included.
@@ -65,8 +65,7 @@ The mod records up to 8,192 changed positions per world, even in single-player b
 
 ### See mobs and dropped items
 
-Friends share outlines for up to 48 nearby entities, including mobs, dropped item stacks,
-and vehicles. The outline uses the friend’s overlay color and displays a name up close.
+Friends share up to 48 nearby entities, including mobs, dropped items, and vehicles. Supported vanilla entities use models and textures from your resource pack. Other entities can appear as outlines.
 You see them within 64 blocks in the same dimension. The markers disappear
 when an entity disappears or its updates stop. They have no collision or AI in your save. Moving entities update on Minecraft ticks and blend between positions as the game draws each frame.
 
@@ -86,7 +85,7 @@ or changed by a mod whose settings don’t appear in Minecraft’s world-generat
 Run `/pw host` or join a session, then hold **Tab** to see Minecraft’s built-in player
 list and keep looking around. While holding Tab, **right-click once** to show the system cursor.
 Move it with the mouse, then left-click the color swatch or one of the visibility controls in a friend’s row. **Mobs** controls creatures. **Entities** controls other objects, including dropped items and vehicles. **Blocks** and **Player** keep their original roles.
-The **F/O/S** button cycles between translucent fill, outlines, and solid blocks for that friend. Solid mode uses your resource pack. Broken blocks keep their crossed outline. The **Player** button shows or hides the friend’s avatar and name. Minecraft account skins load when available, with a default skin as fallback.
+The **Style** button (≡ in narrow rows) cycles between translucent fill, outlines, and solid blocks for that friend. Solid mode shows the block textures from your resource pack without a colored overlay and leaves out crossed markers for missing blocks. The **Player** button shows or hides the friend’s avatar and name. Minecraft account skins load when available, with a default skin as fallback.
 
 The color swatch opens a palette of matching swatches. Release Tab to close
 the list and return to camera control. If you remapped Minecraft’s player-list key, hold

@@ -66,8 +66,8 @@ public class SessionSmokeTest {
                     awaitProfiles(observer::worldProfiles, hostWorld, guestWorld);
 
                     var guestEntities = new EntityBatch(guestPosition.playerId(), "minecraft:overworld", java.util.List.of(
-                            new EntityView(UUID.randomUUID(), "Cow", 12, 64, 7, 0.9f, 1.4f, false, true),
-                            new EntityView(UUID.randomUUID(), "Diamond ×3", 14, 64, 8, 0.25f, 0.25f, true, false)));
+                            new EntityView(UUID.randomUUID(), "Cow", 12, 64, 7, 0.9f, 1.4f, false, true, "minecraft:cow", "", 45, 0),
+                            new EntityView(UUID.randomUUID(), "Diamond ×3", 14, 64, 8, 0.25f, 0.25f, true, false, "minecraft:item", "minecraft:diamond", 0, 0)));
                     guest.sendEntityOverlay(guestEntities);
                     await(() -> host.entityOverlays().contains(guestEntities) && observer.entityOverlays().contains(guestEntities),
                             "Entity overlay did not reach host and observer");

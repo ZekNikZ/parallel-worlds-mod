@@ -28,6 +28,7 @@ public final class ParallelWorldsClient implements ClientModInitializer {
         LevelRenderEvents.COLLECT_SUBMITS.register(RemotePlayerRenderer::submitModels);
         LevelRenderEvents.BEFORE_GIZMOS.register(RemotePlayerRenderer::render);
         LevelExtractionEvents.END_EXTRACTION.register(RemotePlayerRenderer::extractBlockOverlays);
+        LevelExtractionEvents.END_EXTRACTION.register(RemoteEntityModels::extract);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> ConnectionManager.get().leave());
         ClientTickEvents.END_CLIENT_TICK.register(client -> ConnectionManager.get().tick(client));
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, buildContext) -> dispatcher.register(
@@ -109,7 +110,8 @@ public final class ParallelWorldsClient implements ClientModInitializer {
         feedback("Remote players (position updates up to 20 Hz):");
         for (RemotePlayerSnapshot player : snapshots) {
             feedback(player.displayName() + " @ " + player.worldId() + " ("
-                    + String.format("%.1f, %.1f, %.1f", player.x(), player.y(), player.z()) + ")");
+                    + String.format("%.1f, %.1f, %.1f", player.x(), player.y(), player.z()) + ")"
+                    + ConnectionManager.get().playerOverlayDetails(player.playerId()));
         }
         return 1;
     }

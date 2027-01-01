@@ -95,4 +95,6 @@ For 0.1.19, summon a mob and drop an item near one client and verify both outlin
 
 For 0.1.20, toggle Mobs and Entities independently from Tab while viewing a cow and a dropped item. Watch an entity move and verify block placement and removal still appear.
 
-For 0.1.21, place a block and break an existing block before hosting. Save and reopen the world, then host and check both overlays from a second client. Cycle the F/O/S control in Tab and verify both account skins with signed-in players.
+For 0.1.21, place a block and break an existing block before hosting. Save and reopen the world, then host and check both overlays from a second client. Cycle the Style control in Tab and verify both account skins with signed-in players.
+
+For 0.1.22, use two updated clients. Join with a populated block journal while the other player moves. Check avatar movement and textured mobs and items during replay, then cycle Style and check an untinted solid block.

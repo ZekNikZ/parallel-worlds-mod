@@ -13,7 +13,7 @@ public final class SessionWire {
     private SessionWire() {}
 
     public static final int MAGIC = 0x50575331; // PWS1
-    public static final short VERSION = 8;
+    public static final short VERSION = 9;
     public static final int MAX_FRAME = 16 * 1024;
     public static final byte HELLO = 1;
     public static final byte WELCOME = 2;
@@ -41,9 +41,9 @@ public final class SessionWire {
     public record EntityBatch(UUID playerId, String dimension, List<EntityView> entities) implements Message {
         public EntityBatch { entities = List.copyOf(entities); }
     }
-    public record EntityView(UUID id, String name, double x, double y, double z, float width, float height, boolean droppedItem, boolean mob) {
+    public record EntityView(UUID id, String name, double x, double y, double z, float width, float height, boolean droppedItem, boolean mob, String type, String item, float yaw, float pitch) {
         public EntityView {
-            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+            if (!Float.isFinite(yaw) || !Float.isFinite(pitch) || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
                     || !Float.isFinite(width) || !Float.isFinite(height) || width < 0 || height < 0
                     || width > 32 || height > 32) throw new IllegalArgumentException("Invalid entity bounds");
         }
@@ -110,6 +110,10 @@ public final class SessionWire {
                     payload.writeFloat(entity.height());
                     payload.writeBoolean(entity.droppedItem());
                     payload.writeBoolean(entity.mob());
+                    string(payload, entity.type(), 80);
+                    string(payload, entity.item(), 80);
+                    payload.writeFloat(entity.yaw());
+                    payload.writeFloat(entity.pitch());
                 }
             } else if (message instanceof SkippedBlocks skipped) {
                 payload.writeByte(SKIPPED_BLOCKS);
@@ -192,7 +196,8 @@ public final class SessionWire {
                     for (int i = 0; i < count; i++) {
                         try {
                             entities.add(new EntityView(uuid(payload), string(payload, 96), payload.readDouble(), payload.readDouble(),
-                                    payload.readDouble(), payload.readFloat(), payload.readFloat(), payload.readBoolean(), payload.readBoolean()));
+                                    payload.readDouble(), payload.readFloat(), payload.readFloat(), payload.readBoolean(), payload.readBoolean(),
+                                    string(payload, 80), string(payload, 80), payload.readFloat(), payload.readFloat()));
                         } catch (IllegalArgumentException error) {
                             throw new IOException("Invalid entity overlay", error);
                         }

@@ -182,7 +182,7 @@ public final class ConnectionManager {
         blockFrame = remoteBlocks.snapshot();
         var blockCapture = capture;
         if (blockCapture == null) return;
-        for (var edit : blockCapture.pending().drain(384)) {
+        for (var edit : blockCapture.pending().drain(96)) {
             if (current == State.HOSTING) host.publishBlockEdit(edit);
             else client.sendBlockEdit(edit);
         }
@@ -336,6 +336,17 @@ public final class ConnectionManager {
     public int peerCount() { SessionHost h = host; return h == null ? -1 : h.peerCount(); }
     public Collection<RemotePlayerSnapshot> remotePlayers() {
         return remotePlayers.values().stream().map(RemotePlayerTrack::latest).toList();
+    }
+
+    String playerOverlayDetails(UUID id) {
+        var track = remotePlayers.get(id);
+        if (track == null) return "";
+        long age = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - track.receivedAt());
+        return " · update " + age + " ms ago"
+                + " · Player " + (PlayerColors.showsPlayer(id) ? "on" : "off")
+                + ", Blocks " + (PlayerColors.showsBlocks(id) ? "on" : "off")
+                + ", Mobs " + (PlayerColors.showsMobs(id) ? "on" : "off")
+                + ", Entities " + (PlayerColors.showsEntities(id) ? "on" : "off");
     }
 
     Collection<RemotePlayerTrack> playerTracks() { return remotePlayers.values(); }

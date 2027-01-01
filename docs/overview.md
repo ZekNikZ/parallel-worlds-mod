@@ -94,3 +94,5 @@ save. The only exception is an explicitly isolated spectator view.
 - A friend is available for two-player testing.
 
 Friends can be shown as skinned avatars. Each friend’s blocks have an independent outline, translucent fill, or solid display mode. Local changes are recorded before and between sessions starting with 0.1.21.
+
+Supported mobs and dropped items appear with textures from the viewer’s resource pack. Solid block style shows textured placements without friend-color tint.

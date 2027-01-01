@@ -7,6 +7,7 @@ record PositionBlend(Vec3 from, Vec3 target, long receivedAt) {
     private static final long BLEND_NANOS = 100_000_000L;
 
     static PositionBlend update(PositionBlend previous, Vec3 target, long now) {
+        if (previous != null && previous.target.equals(target)) return previous;
         var start = previous != null && previous.target.distanceToSqr(target) <= 64
                 ? previous.positionAt(now) : target;
         return new PositionBlend(start, target, now);

@@ -1,6 +1,6 @@
 # Session protocol
 
-Implemented in `SessionWire` and `InviteCode`. Protocol version **8**.
+Implemented in `SessionWire` and `InviteCode`. Protocol version **9**.
 
 ## Invite code
 
@@ -41,7 +41,7 @@ that end the connection.
 | 9 | Latency | host to guest | measured player UUID, round-trip milliseconds (int32) |
 | 10 | WorldProfile | both | player ID, display name (64), seed fingerprint (64), generation fingerprint (64), mod fingerprint (64) |
 | 11 | BlockBatch | both | count (uint8, 1–12), followed by that many BlockEdit bodies |
-| 12 | EntityBatch | both | owner UUID, dimension (128), count (uint8, 0–48), then entity UUID, name (96), x, y, z (float64), width and height (float32), item flag and mob flag per entity |
+| 12 | EntityBatch | both | owner UUID, dimension (128), count (uint8, 0–48), then entity UUID, name (96), x, y, z (float64), width and height (float32), item flag, mob flag, entity type identifier (80), item identifier (80, empty when absent), yaw and pitch (float32) per entity |
 | 13 | SkippedBlocks | both | positive count of unsent updates evicted (int32) |
 
 Fingerprints are session-specific SHA-256 hex strings. An empty field means the comparison

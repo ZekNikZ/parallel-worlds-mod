@@ -75,8 +75,7 @@ can set using the vanilla command. The mod does not add friends to the local con
 collection or change the saved scoreboard. If the world has no list objective, a private client scoreboard supplies an empty one during the session. Holding the player-list key displays the native rows without opening a screen. A right-click while holding the key opens a transparent screen with the system cursor and consumes the click before gameplay. The keyboard hook consumes Tab events before Minecraft selects keyboard input mode, which normally hides the system cursor. The player-list key release closes the screen. The row controls and palette draw beveled click targets inside the native roster. Native bars use session round-trip measurements.
 
 The host stores up to 8,192 current changes by player, dimension and position. It takes a
-snapshot when admitting a peer. That peer’s writer sends welcome, positions and block history
-before draining queued live events. Disconnect removes that player’s history.
+snapshot when admitting a peer. That peer’s writer sends welcome and initial positions first, then interleaves saved block edits with live player and entity traffic. Disconnect removes that player’s history.
 
 The integrated server snapshots world compatibility once when hosting or joining. The mod
 compares separate fingerprints for the seed, generation settings, and installed non-client
@@ -118,7 +117,7 @@ renderer must keep remote data out of level, entity, chunk and save APIs (see
   use) has already dropped the previous session. A malformed invite is rejected before that.
 - The session also ends when the player or level becomes null, and when the client stops.
 
-Local block capture coalesces by coordinate before the client drains up to 384 changes per
+Local block capture coalesces by coordinate before the client drains up to 96 changes per
 tick. Each writer separates control traffic, latest player positions, and up to 16,384
 pending block coordinates. It gives control frames priority and rotates between player, entity and block frames. A block frame can contain 12 edits. The oldest pending coordinate
 is evicted if a block buffer fills, and the owning client can see the count in `/pw status`.
@@ -147,3 +146,5 @@ The block buffer never closes the connection. Drop counts produce yellow chat no
 | `/pw leave` | Close the session |
 
 The integrated server records local block changes in a bounded per-world journal even when the client is disconnected. It writes the journal beside the world data on save and repopulates the existing outgoing queue when hosting or joining. The viewer compares those edits to loaded local cells. Per-friend display settings choose outline, translucent gizmo, or a block model from the viewer’s resources.
+
+Textured entity overlays extract render states during Minecraft’s world extraction phase from detached client render inputs for supported vanilla types. They never join the local level’s entity list or tick. Unsupported models retain their outline fallback.

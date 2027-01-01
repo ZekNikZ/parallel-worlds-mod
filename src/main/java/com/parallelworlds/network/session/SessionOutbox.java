@@ -6,7 +6,6 @@ import com.parallelworlds.network.session.SessionWire.PlayerState;
 
 import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.UUID;
 
 /** Keeps control traffic moving while coalescing block bursts by their coordinates. */
@@ -55,12 +54,5 @@ final class SessionOutbox {
 
     synchronized long droppedBlocks() {
         return blocks.evicted();
-    }
-
-    static void addBatches(List<Message> messages, List<BlockEdit> edits) {
-        for (int start = 0; start < edits.size(); start += SessionWire.MAX_BATCH_EDITS) {
-            messages.add(new SessionWire.BlockBatch(
-                    edits.subList(start, Math.min(start + SessionWire.MAX_BATCH_EDITS, edits.size()))));
-        }
     }
 }

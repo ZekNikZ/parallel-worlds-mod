@@ -10,6 +10,7 @@ import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.PlayerSkin;
@@ -102,7 +103,7 @@ final class RemotePlayerRenderer {
                     double half = Math.max(0.14, entity.width() / 2.0);
                     double height = Math.max(0.25, entity.height());
                     int fill = (color & 0xffffff) | (entity.droppedItem() ? 0x66000000 : 0x28000000);
-                    Gizmos.cuboid(new AABB(-half, 0, -half, half, height, half).move(feet),
+                    if (!RemoteEntityModels.hasModel(id, entity.id())) Gizmos.cuboid(new AABB(-half, 0, -half, half, height, half).move(feet),
                             GizmoStyle.strokeAndFill(color, entity.droppedItem() ? 2 : 1, fill)).setAlwaysOnTop();
                     if (distance <= 24 * 24 && !entity.name().isEmpty()) {
                         Gizmos.billboardText(entity.name(), feet.add(0, height + 0.16, 0),
@@ -119,14 +120,14 @@ final class RemotePlayerRenderer {
                 var box = new AABB(-0.505, -0.505, -0.505, 0.505, 0.505, 0.505).move(center);
                 if (!RemoteBlockOverlays.AIR.equals(edit.after())) {
                     var mode = PlayerColors.blockMode(edit.playerId());
-                    if (mode == PlayerColors.BlockMode.SOLID && blockState(edit).isPresent()) continue;
+                    if (mode == PlayerColors.BlockMode.SOLID) continue;
                     var style = switch (mode) {
                         case OUTLINE -> GizmoStyle.stroke(color, 2);
                         case FILL -> GizmoStyle.strokeAndFill(color, 2, (color & 0xffffff) | 0x44000000);
-                        case SOLID -> GizmoStyle.fill(color);
+                        case SOLID -> throw new IllegalStateException("Solid blocks use textured models");
                     };
                     Gizmos.cuboid(box, style);
-                } else {
+                } else if (PlayerColors.blockMode(edit.playerId()) != PlayerColors.BlockMode.SOLID) {
                     Gizmos.cuboid(box, GizmoStyle.stroke(color, 1)).setAlwaysOnTop();
                     Gizmos.line(new Vec3(box.minX, box.minY, box.minZ),
                             new Vec3(box.maxX, box.maxY, box.maxZ), color, 2).setAlwaysOnTop();
@@ -160,6 +161,10 @@ final class RemotePlayerRenderer {
             avatar.scale = avatar.ageScale = 1;
             avatar.bodyRot = player.yaw();
             avatar.xRot = player.pitch();
+            double movement = track.blend().from().distanceTo(track.blend().target());
+            double remaining = feet.distanceTo(track.blend().target());
+            avatar.walkAnimationSpeed = remaining > 0.001 ? (float) Math.min(1, movement * 3) : 0;
+            avatar.walkAnimationPos = (float) ((now % 10_000_000_000L) / 65_000_000.0);
             avatar.lightCoords = LightCoordsUtil.FULL_BRIGHT;
             avatar.showHat = avatar.showJacket = true;
             avatar.showLeftPants = avatar.showRightPants = true;
@@ -171,6 +176,7 @@ final class RemotePlayerRenderer {
             minecraft.getEntityRenderDispatcher().submit(avatar, context.levelState().cameraRenderState,
                     relative.x, relative.y, relative.z, context.poseStack(), context.submitNodeCollector());
         }
+        RemoteEntityModels.submit(context, minecraft, camera, now);
         for (var edit : visibleEdits) {
             if (!dimension.equals(edit.dimension()) || RemoteBlockOverlays.AIR.equals(edit.after())
                     || PlayerColors.blockMode(edit.playerId()) != PlayerColors.BlockMode.SOLID) continue;
@@ -205,7 +211,7 @@ final class RemotePlayerRenderer {
         var pose = context.poseStack();
         pose.pushPose();
         pose.translate(edit.x() - camera.x, edit.y() - camera.y, edit.z() - camera.z);
-        model.submit(pose, context.submitNodeCollector(), LightCoordsUtil.FULL_BRIGHT, 0, -1);
+        model.submit(pose, context.submitNodeCollector(), LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
         pose.popPose();
     }
 

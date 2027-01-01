@@ -218,9 +218,10 @@ public final class SessionHost implements AutoCloseable {
             initial.add(new SessionWire.PlayerState(snapshot));
         }
         initial.addAll(worldProfiles.values());
-        SessionOutbox.addBatches(initial, history.snapshot());
-        // The writer sends this snapshot before draining live messages queued after registration.
         peer.initialMessages = initial;
+        // The normal lanes interleave replay with fresh positions and entity batches.
+        for (var edit : history.snapshot()) peer.outgoing.offer(edit);
+        for (var batch : entityOverlays.visible()) peer.outgoing.offer(batch);
         peers.put(peer.id, peer);
         return null;
     }

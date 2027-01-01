@@ -4,6 +4,7 @@ import com.parallelworlds.network.session.SessionWire;
 import com.parallelworlds.network.session.SessionWire.EntityBatch;
 import com.parallelworlds.network.session.SessionWire.EntityView;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -33,12 +34,19 @@ final class LocalEntityOverlay {
     private static EntityView view(Entity entity) {
         String name = entity.getName().getString();
         boolean dropped = entity instanceof ItemEntity;
+        String itemId = "";
         if (entity instanceof ItemEntity item) {
             var stack = item.getItem();
+            itemId = wireId(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
             name = stack.getHoverName().getString() + (stack.getCount() > 1 ? " ×" + stack.getCount() : "");
         }
         int end = name.offsetByCodePoints(0, Math.min(24, name.codePointCount(0, name.length())));
         return new EntityView(entity.getUUID(), name.substring(0, end), entity.getX(), entity.getY(), entity.getZ(),
-                Math.clamp(entity.getBbWidth(), 0, 32), Math.clamp(entity.getBbHeight(), 0, 32), dropped, entity instanceof Mob);
+                Math.clamp(entity.getBbWidth(), 0, 32), Math.clamp(entity.getBbHeight(), 0, 32), dropped, entity instanceof Mob,
+                wireId(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString()), itemId,
+                entity.getYRot(), entity.getXRot());
+    }
+    private static String wireId(String id) {
+        return id.length() <= 80 ? id : "";
     }
 }

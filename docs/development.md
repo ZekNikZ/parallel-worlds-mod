@@ -100,3 +100,5 @@ For 0.1.21, place a block and break an existing block before hosting. Save and r
 For 0.1.22, use two updated clients. Join with a populated block journal while the other player moves. Check avatar movement and textured mobs and items during replay, then cycle Style and check an untinted solid block.
 
 The 0.1.23 loopback test checks live positions in both directions during a 6,500-block burst.
+
+For 0.1.24, join over Tailscale with many saved edits spread across chunks. Observe nearby chunks loading together, edit while replay is still active, then check the delay on isolated placements after replay.

@@ -37,10 +37,11 @@ final class LocalBlockJournal {
         dirty = true;
     }
 
-    void replay(UUID player, BlockEditHistory pending) {
-        for (var edit : history.snapshot()) {
-            if (edit.playerId().equals(player) && !edit.before().equals(edit.after())) pending.update(edit);
-        }
+    void replay(com.parallelworlds.network.RemotePlayerSnapshot position, BlockEditHistory pending) {
+        history.snapshot().stream()
+                .filter(edit -> edit.playerId().equals(position.playerId()) && !edit.before().equals(edit.after()))
+                .sorted(BlockEdit.replayOrder(position))
+                .forEach(edit -> pending.update(edit.asReplay()));
     }
 
     void save() {

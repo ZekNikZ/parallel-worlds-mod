@@ -48,7 +48,8 @@ final class SessionOutbox {
             if (!positions.isEmpty()) return positions.pollFirstEntry().getValue();
             long now = System.nanoTime();
             long untilBlocks = BLOCK_BATCH_INTERVAL - (now - lastBlockBatch);
-            boolean blocksReady = blocks.size() != 0 && untilBlocks <= 0;
+            boolean blocksReady = blocks.size() != 0 && (untilBlocks <= 0
+                    || (blocks.hasLive() && blocks.size() <= SessionWire.MAX_BATCH_EDITS && now - lastBlockBatch >= 5_000_000L));
             if (!entities.isEmpty() && (entityTurn || !blocksReady)) {
                 entityTurn = false;
                 return entities.pollFirstEntry().getValue();
@@ -60,7 +61,10 @@ final class SessionOutbox {
             }
             long remaining = deadline - now;
             if (remaining <= 0) return null;
-            if (blocks.size() != 0) remaining = Math.min(remaining, untilBlocks);
+            if (blocks.size() != 0) {
+                long untilLive = 5_000_000L - (now - lastBlockBatch);
+                remaining = Math.min(remaining, blocks.hasLive() && blocks.size() <= SessionWire.MAX_BATCH_EDITS ? untilLive : untilBlocks);
+            }
             wait(remaining / 1_000_000L, (int) (remaining % 1_000_000L));
         }
     }

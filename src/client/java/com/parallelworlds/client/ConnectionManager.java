@@ -60,7 +60,6 @@ public final class ConnectionManager {
     private EntityBatch lastEntitySample;
     private long lastEntitySend;
     private final RemoteEntityTracks remoteEntityTracks = new RemoteEntityTracks();
-    private volatile List<BlockEdit> blockFrame = List.of();
     private long lastBlockWarning;
     private long reportedLocalDrops;
     private long reportedOutgoingDrops;
@@ -146,7 +145,6 @@ public final class ConnectionManager {
         lastEntitySample = null;
         lastEntitySend = 0;
         remoteEntityTracks.update(List.of(), 0);
-        blockFrame = List.of();
         lastBlockWarning = 0;
         reportedLocalDrops = 0;
         reportedOutgoingDrops = 0;
@@ -179,7 +177,6 @@ public final class ConnectionManager {
             else client.sendEntityOverlay(entities);
         }
         remoteEntityTracks.update(receivedEntityOverlays(), now);
-        blockFrame = remoteBlocks.snapshot();
         var blockCapture = capture;
         if (blockCapture == null) return;
         for (var edit : blockCapture.pending().drain(96)) {
@@ -232,10 +229,15 @@ public final class ConnectionManager {
     private void beginBlockCapture(UUID player) {
         var server = Minecraft.getInstance().getSingleplayerServer();
         if (server == null) return;
+        var local = Minecraft.getInstance().player;
+        if (local == null) return;
+        var origin = new RemotePlayerSnapshot(player, local.getName().getString(),
+                local.level().dimension().identifier().toString(),
+                local.getX(), local.getY(), local.getZ(), local.getYRot(), local.getXRot(), System.currentTimeMillis());
         long attempt = sessionId;
         var source = new LocalBlockCapture(server, player, new BlockEditHistory(16_384));
         server.execute(() -> {
-            journal(server).replay(player, source.pending());
+            journal(server).replay(origin, source.pending());
             synchronized (this) {
                 if (attempt == sessionId) capture = source;
             }
@@ -351,7 +353,7 @@ public final class ConnectionManager {
 
     Collection<RemotePlayerTrack> playerTracks() { return remotePlayers.values(); }
     List<RemoteEntityTracks.PeerTrack> entityOverlays() { return remoteEntityTracks.frame(); }
-    List<BlockEdit> blockOverlays() { return blockFrame; }
+    List<BlockEdit> blockOverlays() { return remoteBlocks.snapshot(); }
 
     public static void captureBlockEdit(Level level, BlockPos pos, BlockState previous, BlockState current) {
         if (!(level instanceof ServerLevel serverLevel) || previous == current) return;

@@ -108,13 +108,22 @@ public class SessionSmokeTest {
                         awaitProfiles(late::worldProfiles, hostWorld, guestWorld);
                         var hostChange = new BlockEdit(hostPosition.playerId(), "minecraft:the_nether",
                                 4, 60, -7, "minecraft:stone", "minecraft:air");
-                        host.publishBlockEdit(hostChange);
+                        expect(guestBuild.asReplay(), lateEdits, "Nearby overworld chunk arrived first");
                         expect(new BlockEdit(guestPosition.playerId(), "minecraft:overworld",
-                                -4, 64, 7, "minecraft:air", "minecraft:air"), lateEdits,
+                                -4, 64, 7, "minecraft:air", "minecraft:air").asReplay(), lateEdits,
                                 "Join replay preserved the original and final state of a temporary block");
-                        expect(hostEdit, lateEdits, "Late player received existing host build");
-                        expect(guestBuild, lateEdits, "Late player received existing guest build");
-                        expect(hostChange, lateEdits, "Live edit followed the join replay");
+                        expect(hostEdit.asReplay(), lateEdits, "Other dimension arrived after nearby blocks");
+                        host.publishBlockEdit(hostChange);
+                        expect(hostChange, lateEdits, "Live edit arrived after joining");
+                        var pending = new com.parallelworlds.network.session.BlockEditHistory();
+                        pending.update(guestBuild.asReplay());
+                        pending.update(hostEdit.asReplay());
+                        pending.update(hostChange);
+                        var merged = new BlockEdit(hostPosition.playerId(), "minecraft:the_nether",
+                                4, 60, -7, "minecraft:air", "minecraft:air");
+                        if (!pending.drain(2).equals(java.util.List.of(merged, guestBuild.asReplay()))) {
+                            throw new AssertionError("Live edit did not overtake and replace saved block state");
+                        }
                     }
                     if (departuresAtHost.poll(5, TimeUnit.SECONDS) == null
                             || departuresAtObserver.poll(5, TimeUnit.SECONDS) == null) {

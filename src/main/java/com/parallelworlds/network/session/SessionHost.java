@@ -220,7 +220,8 @@ public final class SessionHost implements AutoCloseable {
         initial.addAll(worldProfiles.values());
         peer.initialMessages = initial;
         // The normal lanes interleave replay with fresh positions and entity batches.
-        for (var edit : history.snapshot()) peer.outgoing.offer(edit);
+        history.snapshot().stream().sorted(SessionWire.BlockEdit.replayOrder(latest.get(hostId)))
+                .forEach(edit -> peer.outgoing.offer(edit.asReplay()));
         for (var batch : entityOverlays.visible()) peer.outgoing.offer(batch);
         peers.put(peer.id, peer);
         return null;

@@ -119,7 +119,7 @@ renderer must keep remote data out of level, entity, chunk and save APIs (see
 
 Local block capture coalesces by coordinate before the client drains up to 96 changes per
 tick. Each writer separates control traffic, latest player positions, and up to 16,384
-pending block coordinates. It gives control frames priority and rotates between player, entity and block frames. A block frame can contain 12 edits. The oldest pending coordinate
+pending block coordinates. It prioritizes control and player frames, then alternates ready entity and block traffic. A block frame can contain 24 edits. The oldest pending coordinate
 is evicted if a block buffer fills, and the owning client can see the count in `/pw status`.
 The block buffer never closes the connection. Drop counts produce yellow chat notices on the sender and on affected viewers.
 
@@ -150,3 +150,5 @@ The integrated server records local block changes in a bounded per-world journal
 Textured entity overlays extract render states during Minecraft’s world extraction phase from detached client render inputs for supported vanilla types. They never join the local level’s entity list or tick. Unsupported models retain their outline fallback.
 
 Session writers give positions priority and pace block batches to at most one every 20 ms. Both sides time out a connection after 20 seconds without incoming bytes. Detached entity models use private negative IDs so vanilla item and mob renderers can prepare textures without adding an entity to the world.
+
+Saved edits are marked as replay and sorted by dimension and chunk distance from the publishing player. Host history for a late join is sorted around the host’s current location. Live edits drain ahead of replay and coalesce with any older edit to the same cell. Bulk queues retain the 20 ms pacing interval, while small live batches can use a 5 ms interval. The renderer reads the latest immutable block snapshot during frame extraction.

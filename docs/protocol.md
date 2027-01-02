@@ -1,6 +1,6 @@
 # Session protocol
 
-Implemented in `SessionWire` and `InviteCode`. Protocol version **9**.
+Implemented in `SessionWire` and `InviteCode`. Protocol version **10**.
 
 ## Invite code
 
@@ -16,7 +16,7 @@ TCP stream of frames, big-endian:
 
 | Field | Type |
 | --- | --- |
-| length of the rest | int32, 7 to 16384 |
+| length of the rest | int32, 7 to 32768 |
 | magic | int32 `0x50575331` (`PWS1`) |
 | version | int16 |
 | type | uint8 |
@@ -35,12 +35,12 @@ that end the connection.
 | 3 | PlayerState | both | playerId, displayName (64), worldId (128), x, y, z (float64), yaw, pitch (float32), capturedAtMillis (int64) |
 | 4 | PeerLeft | host to guest | playerId, playerName (64) |
 | 5 | Rejected | host to guest | reason (256) |
-| 6 | BlockEdit | both | playerId, dimension (128), x, y, z (int32), before (512), after (512) |
+| 6 | BlockEdit | both | playerId, dimension (128), x, y, z (int32), before (512), after (512), saved-history flag (boolean) |
 | 7 | Ping | host to guest | nonce (int64) |
 | 8 | Pong | guest to host | echoed nonce (int64) |
 | 9 | Latency | host to guest | measured player UUID, round-trip milliseconds (int32) |
 | 10 | WorldProfile | both | player ID, display name (64), seed fingerprint (64), generation fingerprint (64), mod fingerprint (64) |
-| 11 | BlockBatch | both | count (uint8, 1–12), followed by that many BlockEdit bodies |
+| 11 | BlockBatch | both | count (uint8, 1–24), followed by that many BlockEdit bodies |
 | 12 | EntityBatch | both | owner UUID, dimension (128), count (uint8, 0–48), then entity UUID, name (96), x, y, z (float64), width and height (float32), item flag, mob flag, entity type identifier (80), item identifier (80, empty when absent), yaw and pitch (float32) per entity |
 | 13 | SkippedBlocks | both | positive count of unsent updates evicted (int32) |
 

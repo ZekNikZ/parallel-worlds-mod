@@ -13,8 +13,8 @@ public final class SessionWire {
     private SessionWire() {}
 
     public static final int MAGIC = 0x50575331; // PWS1
-    public static final short VERSION = 9;
-    public static final int MAX_FRAME = 16 * 1024;
+    public static final short VERSION = 10;
+    public static final int MAX_FRAME = 32 * 1024;
     public static final byte HELLO = 1;
     public static final byte WELCOME = 2;
     public static final byte PLAYER_SNAPSHOT = 3;
@@ -29,7 +29,7 @@ public final class SessionWire {
 
     private static final byte WORLD_PROFILE = 10;
     private static final byte BLOCK_BATCH = 11;
-    static final int MAX_BATCH_EDITS = 12;
+    static final int MAX_BATCH_EDITS = 24;
     private static final byte ENTITY_BATCH = 12;
     private static final byte SKIPPED_BLOCKS = 13;
     public static final int MAX_ENTITIES = 48;
@@ -56,7 +56,26 @@ public final class SessionWire {
     public record Hello(String token, UUID playerId, String playerName) implements Message {}
     public record Welcome(UUID hostId, String hostName) implements Message {}
     public record PlayerState(RemotePlayerSnapshot snapshot) implements Message {}
-    public record BlockEdit(UUID playerId, String dimension, int x, int y, int z, String before, String after) implements Message {}
+    public record BlockEdit(UUID playerId, String dimension, int x, int y, int z, String before, String after, boolean replay) implements Message {
+        public BlockEdit(UUID playerId, String dimension, int x, int y, int z, String before, String after) {
+            this(playerId, dimension, x, y, z, before, after, false);
+        }
+
+        public BlockEdit asReplay() {
+            return replay ? this : new BlockEdit(playerId, dimension, x, y, z, before, after, true);
+        }
+
+        public static java.util.Comparator<BlockEdit> replayOrder(RemotePlayerSnapshot position) {
+            return java.util.Comparator.<BlockEdit>comparingInt(edit ->
+                            position == null || edit.dimension().equals(position.worldId()) ? 0 : 1)
+                    .thenComparingDouble(edit -> position == null ? 0 : Math.max(
+                            Math.abs((edit.x() >> 4) - Math.floor(position.x() / 16)),
+                            Math.abs((edit.z() >> 4) - Math.floor(position.z() / 16))))
+                    .thenComparing(BlockEdit::dimension)
+                    .thenComparingInt(edit -> edit.x() >> 4)
+                    .thenComparingInt(edit -> edit.z() >> 4);
+        }
+    }
     public record PeerLeft(UUID playerId, String playerName) implements Message {}
     public record Rejected(String reason) implements Message {}
 
@@ -236,11 +255,12 @@ public final class SessionWire {
         out.writeInt(edit.z());
         string(out, edit.before(), 512);
         string(out, edit.after(), 512);
+        out.writeBoolean(edit.replay());
     }
 
     private static BlockEdit readBlock(DataInputStream in) throws IOException {
         return new BlockEdit(uuid(in), string(in, 128),
-                in.readInt(), in.readInt(), in.readInt(), string(in, 512), string(in, 512));
+                in.readInt(), in.readInt(), in.readInt(), string(in, 512), string(in, 512), in.readBoolean());
     }
 
     private static String fingerprint(DataInputStream input) throws IOException {

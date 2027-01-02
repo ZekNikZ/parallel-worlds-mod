@@ -130,7 +130,7 @@ public final class SessionHost implements AutoCloseable {
                 return;
             }
 
-            socket.setSoTimeout(0);
+            socket.setSoTimeout(20_000);
             peer.startWriter(out);
             Peer connectionPeer = peer;
             while (running && !socket.isClosed()) {

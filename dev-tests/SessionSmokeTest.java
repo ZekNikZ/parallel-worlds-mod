@@ -125,6 +125,17 @@ public class SessionSmokeTest {
                         guest.sendBlockEdit(new BlockEdit(guestPosition.playerId(), "minecraft:overworld",
                                 x, 100, 10, "minecraft:air", "minecraft:stone"));
                     }
+                    var movedGuest = new RemotePlayerSnapshot(guestPosition.playerId(), "Guest",
+                            guestPosition.worldId(), 50, 64, 20, 0, 0, System.currentTimeMillis());
+                    var burstHostPosition = new RemotePlayerSnapshot(hostPosition.playerId(), "Host",
+                            hostPosition.worldId(), 60, 64, 20, 0, 0, System.currentTimeMillis());
+                    atGuest.clear();
+                    atHost.clear();
+                    atObserver.clear();
+                    guest.sendSnapshot(movedGuest);
+                    host.publishLocalSnapshot(burstHostPosition);
+                    expect(movedGuest, atHost, "Guest position arrived during block burst");
+                    expect(burstHostPosition, atGuest, "Host position arrived during block burst");
                     awaitBurst(editsAtHost, burstSize);
                     awaitBurst(editsAtObserver, burstSize);
                     if (guest.skippedBlockEdits() != 0 || host.skippedBlockEdits() != 0 || host.peerCount() != 2) {

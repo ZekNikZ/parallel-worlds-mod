@@ -1,6 +1,6 @@
 # Status and roadmap
 
-Current version: **0.1.22** (last updated 2027-01-01).
+Current version: **0.1.23** (last updated 2027-01-02).
 
 ## Working
 
@@ -45,6 +45,8 @@ Current version: **0.1.22** (last updated 2027-01-01).
 | Batched blocks and warning colors | Verified red and orange warnings in two Fabric clients with mismatching worlds. The guest placed 8,000 blocks in one fill and both clients remained connected. The TCP smoke test verified delivery of 6,500 distinct edits to host and observer. | 0.1.18 |
 | Entity overlays and skip notices | A second Fabric client saw a cow and a stack of three diamonds, then saw both markers disappear. An edit of 32,768 blocks triggered yellow skip notices on both clients without disconnecting. | 0.1.19 |
 | Entity visibility and tick updates | In two Fabric clients, independently hid a cow and a diamond stack, moved the cow, and observed a remote block appear and clear. A targeted check verified midpoint interpolation and continuity across samples. | 0.1.20 |
+
+0.1.23 rendered a textured cow and dropped diamond in a Fabric client connected to a local test peer. The client also showed changing coordinates in `/pw players`. The loopback smoke test verified movement in both directions during a 6,500-block burst. The intermittent stall reported over Tailscale still needs a repeat test with the two affected players.
 
 0.1.22 builds and passes the session smoke test with textured entity metadata, live samples, and block history. An earlier 0.1.22 test showed avatar movement and incoming block edits in Minecraft. Entity texture rendering moved to world extraction after that test and still needs an in-game check. The reported one-way overlay issue with two real players has not been reproduced locally.
 

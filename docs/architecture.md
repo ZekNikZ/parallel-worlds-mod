@@ -148,3 +148,5 @@ The block buffer never closes the connection. Drop counts produce yellow chat no
 The integrated server records local block changes in a bounded per-world journal even when the client is disconnected. It writes the journal beside the world data on save and repopulates the existing outgoing queue when hosting or joining. The viewer compares those edits to loaded local cells. Per-friend display settings choose outline, translucent gizmo, or a block model from the viewer’s resources.
 
 Textured entity overlays extract render states during Minecraft’s world extraction phase from detached client render inputs for supported vanilla types. They never join the local level’s entity list or tick. Unsupported models retain their outline fallback.
+
+Session writers give positions priority and pace block batches to at most one every 20 ms. Both sides time out a connection after 20 seconds without incoming bytes. Detached entity models use private negative IDs so vanilla item and mob renderers can prepare textures without adding an entity to the world.

@@ -29,6 +29,7 @@ final class RemoteEntityModels {
     private static final Map<Key, Model> models = new HashMap<>();
     private static final Set<Key> drawn = new HashSet<>();
     private static ClientLevel level;
+    private static int nextRenderId = -1;
     private static volatile List<RenderModel> frame = List.of();
 
     private RemoteEntityModels() {}
@@ -46,6 +47,7 @@ final class RemoteEntityModels {
         var next = new ArrayList<RenderModel>();
         if (level != minecraft.level) {
             models.clear();
+            nextRenderId = -1;
             level = minecraft.level;
         }
         var active = new HashSet<Key>();
@@ -110,6 +112,8 @@ final class RemoteEntityModels {
         try {
             // Detached render inputs. They are never added to a level or ticked.
             var entity = type.create(level, new EntitySpawnRequest(EntitySpawnReason.LOAD, true));
+            if (entity == null) return null;
+            entity.setId(nextRenderId--);
             if (entity instanceof ItemEntity itemEntity) {
                 var itemKey = Identifier.tryParse(itemId);
                 if (itemKey == null) return null;

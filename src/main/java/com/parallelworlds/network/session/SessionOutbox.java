@@ -17,7 +17,9 @@ final class SessionOutbox {
     private final LinkedHashMap<UUID, SessionWire.EntityBatch> entities = new LinkedHashMap<>();
     private final BlockEditHistory blocks = new BlockEditHistory(MAX_PENDING_BLOCKS);
 
-    private int nextLane;
+    private static final long BLOCK_BATCH_INTERVAL = 20_000_000L;
+    private long lastBlockBatch;
+    private boolean entityTurn;
 
     synchronized boolean offer(Message message) {
         if (message instanceof PlayerState state) {
@@ -40,16 +42,27 @@ final class SessionOutbox {
     }
 
     synchronized Message poll(long timeoutMillis) throws InterruptedException {
-        if (controls.isEmpty() && positions.isEmpty() && entities.isEmpty() && blocks.size() == 0) wait(timeoutMillis);
-        if (!controls.isEmpty()) return controls.removeFirst();
-        for (int checked = 0; checked < 3; checked++) {
-            int lane = nextLane;
-            nextLane = (lane + 1) % 3;
-            if (lane == 0 && !positions.isEmpty()) return positions.pollFirstEntry().getValue();
-            if (lane == 1 && !entities.isEmpty()) return entities.pollFirstEntry().getValue();
-            if (lane == 2 && blocks.size() != 0) return new SessionWire.BlockBatch(blocks.drain(SessionWire.MAX_BATCH_EDITS));
+        long deadline = System.nanoTime() + timeoutMillis * 1_000_000L;
+        for (;;) {
+            if (!controls.isEmpty()) return controls.removeFirst();
+            if (!positions.isEmpty()) return positions.pollFirstEntry().getValue();
+            long now = System.nanoTime();
+            long untilBlocks = BLOCK_BATCH_INTERVAL - (now - lastBlockBatch);
+            boolean blocksReady = blocks.size() != 0 && untilBlocks <= 0;
+            if (!entities.isEmpty() && (entityTurn || !blocksReady)) {
+                entityTurn = false;
+                return entities.pollFirstEntry().getValue();
+            }
+            if (blocksReady) {
+                lastBlockBatch = now;
+                entityTurn = true;
+                return new SessionWire.BlockBatch(blocks.drain(SessionWire.MAX_BATCH_EDITS));
+            }
+            long remaining = deadline - now;
+            if (remaining <= 0) return null;
+            if (blocks.size() != 0) remaining = Math.min(remaining, untilBlocks);
+            wait(remaining / 1_000_000L, (int) (remaining % 1_000_000L));
         }
-        return null;
     }
 
     synchronized long droppedBlocks() {

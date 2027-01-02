@@ -83,3 +83,5 @@ negotiation.
 
 The separate `Protocol`/`PacketCodec` classes (magic `PWLD`) are unused and are not part of
 this wire format.
+
+After the handshake, both endpoints allow up to 20 seconds without incoming bytes before closing the connection. The host sends periodic pings while idle. This timeout does not change the frame format.

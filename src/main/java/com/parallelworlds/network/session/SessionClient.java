@@ -62,7 +62,7 @@ public final class SessionClient implements AutoCloseable {
                 throw new IOException("Host sent an unexpected response");
             }
             accepted = welcomeMessage;
-            socket.setSoTimeout(0);
+            socket.setSoTimeout(20_000);
             this.welcome = accepted;
             writerThread = Thread.ofVirtual().name("ParallelWorlds-Session-Writer").unstarted(this::writeLoop);
             writerThread.start();
@@ -153,6 +153,8 @@ public final class SessionClient implements AutoCloseable {
                 else if (message instanceof SessionWire.Rejected rejected) throw new IOException(rejected.reason());
                 else throw new IOException("Unexpected host message");
             }
+        } catch (SocketTimeoutException timeout) {
+            reason = "Host stopped sending session updates";
         } catch (EOFException ignored) {
         } catch (IOException error) {
             reason = error.getMessage() == null ? "Connection lost" : error.getMessage();

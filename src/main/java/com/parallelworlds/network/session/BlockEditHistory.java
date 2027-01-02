@@ -24,12 +24,14 @@ public final class BlockEditHistory {
         this.limit = limit;
     }
 
-    public synchronized void update(BlockEdit edit) {
+    public synchronized BlockEdit update(BlockEdit edit) {
         var key = new Key(edit.playerId(), edit.dimension(), edit.x(), edit.y(), edit.z());
         var previous = edits.remove(key);
         if (previous != null) {
+            boolean olderReplay = edit.replay() && !previous.replay();
             edit = new BlockEdit(edit.playerId(), edit.dimension(), edit.x(), edit.y(), edit.z(),
-                    previous.before(), edit.after(), previous.replay() && edit.replay());
+                    olderReplay ? edit.before() : previous.before(),
+                    olderReplay ? previous.after() : edit.after(), previous.replay() && edit.replay());
         }
         edits.put(key, edit);
         if (!edit.replay()) live.add(key);
@@ -38,6 +40,7 @@ public final class BlockEditHistory {
             live.remove(edits.pollFirstEntry().getKey());
             evicted++;
         }
+        return edit;
     }
 
     public synchronized void removePlayer(UUID id) {

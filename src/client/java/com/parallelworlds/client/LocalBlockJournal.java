@@ -32,9 +32,9 @@ final class LocalBlockJournal {
         }
     }
 
-    void record(BlockEdit edit) {
-        history.update(edit);
+    BlockEdit record(BlockEdit edit) {
         dirty = true;
+        return history.update(edit);
     }
 
     void replay(com.parallelworlds.network.RemotePlayerSnapshot position, BlockEditHistory pending) {

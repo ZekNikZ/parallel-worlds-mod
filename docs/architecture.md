@@ -152,3 +152,5 @@ Textured entity overlays extract render states during Minecraft’s world extrac
 Session writers give positions priority and pace block batches to at most one every 20 ms. Both sides time out a connection after 20 seconds without incoming bytes. Detached entity models use private negative IDs so vanilla item and mob renderers can prepare textures without adding an entity to the world.
 
 Saved edits are marked as replay and sorted by dimension and chunk distance from the publishing player. Host history for a late join is sorted around the host’s current location. Live edits drain ahead of replay and coalesce with any older edit to the same cell. Bulk queues retain the 20 ms pacing interval, while small live batches can use a 5 ms interval. The renderer reads the latest immutable block snapshot during frame extraction.
+
+The receiver stages replay per owner, dimension and chunk for up to 500 ms, releasing after 120 ms of quiet. Live changes are visible immediately and retain their final state if replay arrives later. Local capture uses the journal’s original block state for live edits across sessions.

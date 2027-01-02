@@ -1,6 +1,6 @@
 # Status and roadmap
 
-Current version: **0.1.24** (last updated 2027-01-02).
+Current version: **0.1.25** (last updated 2027-01-02).
 
 ## Working
 
@@ -45,6 +45,8 @@ Current version: **0.1.24** (last updated 2027-01-02).
 | Batched blocks and warning colors | Verified red and orange warnings in two Fabric clients with mismatching worlds. The guest placed 8,000 blocks in one fill and both clients remained connected. The TCP smoke test verified delivery of 6,500 distinct edits to host and observer. | 0.1.18 |
 | Entity overlays and skip notices | A second Fabric client saw a cow and a stack of three diamonds, then saw both markers disappear. An edit of 32,768 blocks triggered yellow skip notices on both clients without disconnecting. | 0.1.19 |
 | Entity visibility and tick updates | In two Fabric clients, independently hid a cow and a diamond stack, moved the cow, and observed a remote block appear and clear. A targeted check verified midpoint interpolation and continuity across samples. | 0.1.20 |
+
+0.1.25 stages saved overlays in short per-chunk windows, keeps newer edits when replay arrives late, and preserves original block states across sessions. The smoke test checks late replay after a live removal. The visual behavior still needs a two-player test.
 
 0.1.24 speeds up block replay, groups it by nearby chunks, and prioritizes fresh block edits. The smoke test covers replay order, replacing queued history with a live edit, and movement during a block burst. Actual Tailscale timing still needs a two-player test.
 

@@ -124,6 +124,11 @@ public class SessionSmokeTest {
                         if (!pending.drain(2).equals(java.util.List.of(merged, guestBuild.asReplay()))) {
                             throw new AssertionError("Live edit did not overtake and replace saved block state");
                         }
+                        pending.update(hostChange);
+                        pending.update(hostEdit.asReplay());
+                        if (!pending.drain(1).equals(java.util.List.of(merged))) {
+                            throw new AssertionError("Saved state overwrote a newer live removal");
+                        }
                     }
                     if (departuresAtHost.poll(5, TimeUnit.SECONDS) == null
                             || departuresAtObserver.poll(5, TimeUnit.SECONDS) == null) {

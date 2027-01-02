@@ -1,6 +1,6 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# Parallel Worlds 0.1.24
+# Parallel Worlds 0.1.25
 
 A Fabric client mod for Minecraft Java Edition 26.4.1. Play in separate saves and exchange live positions over a direct TCP connection. Use `/pw players` to see where your friends are.
 
@@ -23,7 +23,7 @@ Run `gradle clean build` from this folder with Java 25 and Gradle 9.9 or newer. 
 
 1. Use the [Fabric Installer](https://fabricmc.net/use/installer/) to create a client profile for Minecraft **26.4.1** and Fabric Loader **0.20.1**.
 2. In the Minecraft Launcher, open the Fabric profile's game directory. The default is `%APPDATA%\.minecraft`. Create a `mods` folder in that directory if needed.
-3. Copy `build/libs/parallel-worlds-0.1.24.jar` and [Fabric API 0.170.1+26.4.1](https://modrinth.com/mod/fabric-api/version/0.170.1%2B26.4.1) into `mods`. Remove any older Parallel Worlds JAR from that folder.
+3. Copy `build/libs/parallel-worlds-0.1.25.jar` and [Fabric API 0.170.1+26.4.1](https://modrinth.com/mod/fabric-api/version/0.170.1%2B26.4.1) into `mods`. Remove any older Parallel Worlds JAR from that folder.
 4. Start the Fabric profile. On each computer, open a separate single-player world with the same seed and world-generation settings if you want matching terrain.
 
 ## Connect two players
@@ -49,7 +49,7 @@ Position snapshots are sent up to 20 times per second. The game blends between t
 
 ### See block edits
 
-Install 0.1.24 on both computers to use the updated block sync. Look at the same coordinates within 64 blocks in the same dimension.
+Install 0.1.25 on both computers to use the updated block sync. Look at the same coordinates within 64 blocks in the same dimension.
 A tinted cube marks a friend’s block that differs from yours. A crossed outline marks a
 block your friend removed that still exists in your world. If your friend builds in an
 empty spot and then clears it again, the overlay goes away. TNT damage is included.
@@ -63,7 +63,7 @@ in yellow. Use `/pw status` to see the outgoing skipped-update count.
 
 The mod records up to 8,192 changed positions per world, even in single-player before hosting. Changes recorded with 0.1.21 carry over when you reopen the world. Builds and missing blocks from before installing this version still need a separate terrain comparison.
 
-Saved edits load in groups of chunks, starting near the player sharing them. New edits go ahead of queued history. Large histories still fill in over several seconds.
+Saved edits load in groups of chunks, starting near the player sharing them. The overlay briefly groups incoming saved edits before showing them. New edits go ahead of queued history and keep their latest state. Large histories still fill in over several seconds.
 
 ### See mobs and dropped items
 

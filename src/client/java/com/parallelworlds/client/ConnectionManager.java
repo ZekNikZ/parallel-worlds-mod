@@ -30,7 +30,7 @@ public final class ConnectionManager {
     // Session state is owned by the Minecraft client thread. Network callbacks
     // only update the snapshot map captured for their own session.
     private volatile Map<UUID, RemotePlayerTrack> remotePlayers = new ConcurrentHashMap<>();
-    private volatile BlockEditHistory remoteBlocks = new BlockEditHistory();
+    private volatile RemoteBlockFeed remoteBlocks = new RemoteBlockFeed();
     private State state = State.DISCONNECTED;
     private String detail = "Not connected";
     private volatile SessionHost host;
@@ -137,7 +137,7 @@ public final class ConnectionManager {
         remotePlayers = new ConcurrentHashMap<>();
         state = State.DISCONNECTED;
         detail = "Not connected";
-        remoteBlocks = new BlockEditHistory();
+        remoteBlocks = new RemoteBlockFeed();
         localWorld = null;
         worldCheckFinished = false;
         lastWorldCheck = 0;
@@ -366,9 +366,9 @@ public final class ConnectionManager {
         if (before.equals(after)) return;
         var edit = new BlockEdit(owner.id(), level.dimension().identifier().toString(),
                 pos.getX(), pos.getY(), pos.getZ(), before, after);
-        journal(server).record(edit);
+        var canonicalEdit = journal(server).record(edit);
         var capture = get().capture;
-        if (capture != null && capture.server() == server) capture.pending().update(edit);
+        if (capture != null && capture.server() == server) capture.pending().update(canonicalEdit);
     }
 
     long skippedBlockEdits() {
